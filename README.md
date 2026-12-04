@@ -179,9 +179,20 @@ sudo setcap cap_net_raw,cap_net_admin=eip "$(readlink -f $(which python3))"
 
 ---
 
-## 6. Hướng Dẫn Bắt Gói Tin Từ Nhiều Thiết Bị Qua Module Phát Wi-Fi
+## 6. Hướng Dẫn Bắt Gói Tin Từ Nhiều Thiết Bị Qua Module / Router Phát Wi-Fi
 
-Khi sử dụng thêm **USB Wi-Fi / Module phát Wi-Fi** để giám sát điện thoại hoặc laptop khác:
+### Trường hợp A: Dùng Router / Access Point cắm dây LAN (như FPT AX3000CV)
+1. Cắm dây mạng LAN từ cổng LAN Laptop vào cổng **LAN** của Access Point (đảm bảo Access Point đang ở chế độ AP/Bridge hoặc đã tắt DHCP).
+2. Trên VMware, thêm **Network Adapter 2** ở chế độ **Bridged** (trỏ đúng card Ethernet của Laptop trong *Virtual Network Editor*).
+3. Trên Ubuntu, chạy kịch bản cấu hình Gateway tự động:
+   ```bash
+   chmod +x setup_ap_gateway.sh
+   ./setup_ap_gateway.sh
+   ```
+   *(Script tự động gán IP `192.168.50.1`, bật NAT và cấp DHCP dải `192.168.50.10–100` cho điện thoại/laptop kết nối vào Wi-Fi).*
+4. Chạy `./start_all.sh`, trên Dashboard chọn đúng **Card** mạng thứ 2 (ví dụ `ens37`) rồi bấm **Start Sniffing**.
+
+### Trường hợp B: Dùng USB Wi-Fi cắm trực tiếp vào Ubuntu
 1. Cắm USB Wi-Fi vào máy tính $\rightarrow$ Trên VMware chọn **VM $\rightarrow$ Removable Devices $\rightarrow$ Chọn USB Wi-Fi $\rightarrow$ Connect**.
 2. Vào **Settings $\rightarrow$ Wi-Fi** trên Ubuntu $\rightarrow$ Bật **Turn On Wi-Fi Hotspot...**.
 3. Dùng điện thoại (Android/iOS) hoặc laptop (Windows) kết nối vào Wi-Fi vừa phát.
