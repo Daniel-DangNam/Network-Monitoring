@@ -38,7 +38,7 @@ echo "4. Cài đặt thư viện Network Agent (CICFlowMeter, Scapy, AI)..."
 pip cache purge || true
 # Cài bản PyTorch CPU (~180MB thay vì 4GB CUDA)
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-pip install scapy pandas numpy cicflowmeter scikit-learn
+pip install scapy cryptography pandas numpy cicflowmeter scikit-learn requests
 
 # 5. Phân quyền chạy raw socket cho Python (không cần sudo sau này)
 echo "5. Phân quyền CAP_NET_RAW cho Python..."
@@ -46,12 +46,10 @@ PYTHON_BIN="$(readlink -f $(which python3))"
 sudo setcap cap_net_raw,cap_net_admin=eip "$PYTHON_BIN" || true
 
 # 6. Cấp quyền thực thi cho các file .sh
-chmod +x run_backend.sh run_frontend.sh run_agent.sh setup_ubuntu.sh || true
+chmod +x *.sh || true
 
 echo "=================================================="
-echo " Cài đặt hoàn tất! Bạn có thể chạy:               "
-echo " - ./run_backend.sh                               "
-echo " - ./run_frontend.sh                              "
-echo " - ./run_agent.sh                                 "
+echo " Cài đặt hoàn tất! Để chạy toàn bộ hệ thống, gõ:  "
+echo "   ./start_all.sh                                 "
 echo "=================================================="
 
