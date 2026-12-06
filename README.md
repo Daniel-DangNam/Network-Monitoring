@@ -70,145 +70,141 @@ Hệ thống không giải mã nội dung Payload của người dùng, mà kế
 
 ---
 
-## 4. Hướng Dẫn Cài Đặt & Chạy Dự Án Từ Đầu (Dành Cho Máy Ảo Ubuntu Mới)
+## 4. Hướng Dẫn Cài Đặt Dự Án Từ Đầu (Trên Máy Ảo Ubuntu Mới — Làm 1 Lần)
 
-Hướng dẫn chi tiết từng bước dành cho người vừa `git clone` dự án về một máy ảo **Ubuntu (22.04 / 24.04)** mới trên VMware hoặc VirtualBox.
+Hướng dẫn dành cho máy ảo **Ubuntu (22.04 / 24.04)** mới trên VMware hoặc VirtualBox:
 
 ### Bước 1: Clone mã nguồn từ GitHub
-Mở Terminal trên Ubuntu và chạy:
 ```bash
 git clone https://github.com/Daniel-DangNam/Network-Monitoring.git
 cd Network-Monitoring
 git checkout main
 ```
 
-### Bước 2: Cài đặt toàn bộ môi trường & thư viện (chỉ chạy 1 lần đầu)
-Dự án đã có sẵn kịch bản [`setup_ubuntu.sh`](setup_ubuntu.sh) để tự động cài đặt toàn bộ gói hệ thống (`python3-venv`, `libpcap-dev`, `postgresql`, `nodejs`, `npm`), tạo database `network_db`, cài PyTorch bản CPU siêu nhẹ (~180MB tránh tràn ổ đĩa máy ảo), Scapy, `cryptography`, CICFlowMeter, FastAPI và cấp quyền `CAP_NET_RAW` cho Python:
+### Bước 2: Cài đặt toàn bộ môi trường & thư viện Python
+Dự án đã có sẵn [`setup_ubuntu.sh`](setup_ubuntu.sh) để tự động cài đặt gói hệ thống (`python3-venv`, `libpcap-dev`, `postgresql`, `nodejs`, `npm`), tạo database `network_db`, cài PyTorch CPU nhẹ (~180MB), Scapy, `cryptography`, CICFlowMeter, FastAPI, `dnsmasq` và cấp quyền `CAP_NET_RAW` cho Python:
 
 ```bash
 chmod +x *.sh
 ./setup_ubuntu.sh
+sudo apt-get install -y dnsmasq iptables
 ```
-*(Nhập mật khẩu Ubuntu khi được hỏi quyền `sudo`, sau đó chờ khoảng 3–5 phút để cài đặt hoàn tất).*
 
-### Bước 3: Cài đặt thư viện giao diện Frontend (chỉ chạy 1 lần đầu)
+### Bước 3: Cài đặt thư viện giao diện Frontend
 ```bash
 cd frontend-dashboard
 npm install
 cd ..
 ```
 
-### Bước 4: Khởi chạy toàn bộ hệ thống bằng 1 lệnh duy nhất
-Từ thư mục gốc `Network-Monitoring`, chạy:
-```bash
-./start_all.sh
-```
-Lệnh này sẽ tự động:
-1. Cấp quyền bắt gói tin card mạng cho Python (nhập mật khẩu `sudo` 1 lần).
-2. Khởi động **Backend FastAPI** ở cổng `8000` (chế độ chờ an toàn).
-3. Khởi động **React Dashboard** ở cổng `5173`.
+---
 
-### Bước 5: Mở trình duyệt và sử dụng
-1. Mở trình duyệt trên Ubuntu truy cập: **`http://localhost:5173`**  
-   *(Hoặc mở từ trình duyệt trên máy thật Windows theo IP LAN của máy ảo, ví dụ: `http://192.168.142.128:5173`)*.
-2. Đăng nhập bằng tài khoản quản trị mặc định:
-   * **Username:** `admin`
-   * **Password:** `123456`
-3. Tại bảng **Network Capture Control Center**:
-   * Chọn **Card mạng** (mặc định `Tự động`, hoặc chọn `ens33`, `wlan0`, `any`).
-   * Chọn **Chu kỳ** (mặc định `30 giây`).
-   * Bấm **Start Sniffing** để bắt đầu giám sát, bấm **Stop Sniffing** (chờ 2–3 giây) để dừng an toàn.
-4. Khi muốn tắt toàn bộ server, quay lại Terminal và bấm **`Ctrl + C`**.
+## 5. Hướng Dẫn Cấu Hình Mạng Đa Thiết Bị Với Router FPT AX3000CV (Làm 1 Lần)
+
+Nếu chỉ test trên **1 máy Ubuntu**, bạn có thể bỏ qua mục này và chuyển thẳng sang **Mục 6**.  
+Nếu muốn dùng **Router / Access Point FPT AX3000CV** để bắt gói tin từ **nhiều điện thoại, laptop, TV khác**, thực hiện đúng 4 bước sau (chi tiết xem thêm tại [`docs/HUONG_DAN_CAU_HINH_ROUTER_FPT_AX3000CV.md`](docs/HUONG_DAN_CAU_HINH_ROUTER_FPT_AX3000CV.md)):
+
+1. **Đấu nối dây mạng:**
+   * Laptop Windows bắt **Wi-Fi nhà/trường** để có Internet.
+   * Cắm **1 sợi dây mạng LAN** từ cổng LAN Laptop vào cổng **`LAN1`** của cục FPT AX3000CV (**không** cắm cổng WAN).
+2. **Tránh mất mạng Windows khi cắm dây LAN:**
+   * Bấm `Win + R` $\rightarrow$ gõ `ncpa.cpl` $\rightarrow$ Chuột phải **`Ethernet` (`Realtek PCIe GbE...`)** $\rightarrow$ **Properties**.
+   * **Bỏ tích** `IPv4` và `IPv6`, chỉ **giữ nguyên dấu tích** ở **`VMware Bridge Protocol`** $\rightarrow$ **OK**.
+3. **Cấu hình 2 Card mạng trên VMware:**
+   * **Network Adapter 1:** `NAT` (trở thành `ens33` lấy Internet).
+   * **Network Adapter 2:** `Bridged` $\rightarrow$ Vào **Edit $\rightarrow$ Virtual Network Editor $\rightarrow$ `VMnet0 (Bridged)`** chọn đích danh card dây **`Realtek PCIe GbE Family Controller`** (không để *Automatic*) $\rightarrow$ **Apply / OK** (trở thành `ens37`).
+4. **Cấu hình cục FPT (`192.168.100.1`) & Điện thoại kết nối:**
+   * Vào trang quản trị FPT $\rightarrow$ **Network $\rightarrow$ LAN $\rightarrow$ LAN**, đặt:
+     * `Router LAN IPv4 Address`: **`192.168.50.2`**
+     * `DHCP start`: **`192.168.50.3`** | `DHCP end`: **`192.168.50.4`** | `Define custom servers`: **`Disable`** $\rightarrow$ **Apply**.
+   * Trên từng điện thoại/laptop kết nối Wi-Fi của cục FPT, vào phần **Cài đặt IP** đổi `DHCP` thành **`Tĩnh` (Static)**:
+     * **Thiết bị 1:** IP `192.168.50.10` | Gateway **`192.168.50.1`** | Tiền tố `24` | DNS `8.8.8.8`
+     * **Thiết bị 2:** IP `192.168.50.11` | Gateway **`192.168.50.1`** | Tiền tố `24` | DNS `8.8.8.8`
 
 ---
 
-## 5. Hướng Dẫn Cài Đặt Thủ Công (Khi Cần Xử Lý Lỗi Riêng Lẻ)
+## 6. Hướng Dẫn Khởi Động & Vận Hành Hàng Ngày (1 Lệnh Duy Nhất)
 
-Nếu không dùng `setup_ubuntu.sh` hoặc cần cài tay từng phần, làm theo các bước sau:
+Mỗi lần mở máy ảo Ubuntu lên để chạy đồ án hoặc đi bảo vệ, chỉ cần chạy tại thư mục `Network-Monitoring`:
 
-### 5.1. Cài gói hệ thống & PostgreSQL
+```bash
+./start_all.sh
+```
+
+Lệnh `./start_all.sh` sẽ tự động thực hiện toàn bộ:
+1. Cấp quyền bắt gói tin card mạng cho Python (nhập mật khẩu `sudo` 1 lần).
+2. Nếu phát hiện card mạng thứ 2 (`ens37`), tự động chạy [`setup_ap_gateway.sh`](setup_ap_gateway.sh) để bật Gateway `192.168.50.1`, tách `ens37` khỏi NetworkManager và bật NAT Internet cho các thiết bị Wi-Fi.
+3. Khởi động **Backend FastAPI** (cổng `8000`) và **React Dashboard** (cổng `5173`).
+
+### Sử dụng trên trình duyệt:
+1. Mở **`http://localhost:5173`** (hoặc IP LAN của Ubuntu từ máy Windows thật, ví dụ `http://192.168.102.128:5173`).
+2. Đăng nhập mặc định: **`admin`** / **`123456`**.
+3. Tại thanh **Network Capture Control Center**:
+   * Ô **Card**: chọn **`ens37`** nếu bắt đa thiết bị qua cục FPT AX3000CV *(hoặc `ens33` nếu chỉ test 1 mình máy Ubuntu)*.
+   * Ô **Chu kỳ**: chọn **`30 giây`** $\rightarrow$ bấm **Start Sniffing**.
+4. Khi muốn tắt toàn bộ hệ thống, quay lại Terminal và bấm **`Ctrl + C`**.
+
+### Xử lý nhanh nếu Ubuntu bị mất mạng (`git pull` timeout) khi gắn 2 card:
+```bash
+sudo nmcli device set ens37 managed no
+sudo ip route del default dev ens37
+echo "nameserver 8.8.8.8" | sudo tee /etc/resolv.conf
+```
+
+---
+
+## 7. Hướng Dẫn Cài Đặt Thủ Công (Khi Cần Tách Terminal Riêng)
+
+### 7.1. Cài gói hệ thống & PostgreSQL
 ```bash
 sudo apt-get update
-sudo apt-get install -y python3-dev python3-venv python3-pip libpcap-dev tcpdump curl postgresql postgresql-contrib libpq-dev nodejs npm
+sudo apt-get install -y python3-dev python3-venv python3-pip libpcap-dev tcpdump curl postgresql postgresql-contrib libpq-dev nodejs npm dnsmasq iptables
 sudo systemctl enable postgresql && sudo systemctl start postgresql
 
 sudo -u postgres psql -c "CREATE USER hoanganh WITH PASSWORD '123456';"
 sudo -u postgres psql -c "CREATE DATABASE network_db OWNER hoanganh;"
 sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE network_db TO hoanganh;"
 ```
-*(Lưu ý: Nếu không cài PostgreSQL, Backend vẫn tự động chuyển sang dùng SQLite cục bộ `backend_api/network_db.sqlite3` để chạy thử nghiệm).*
+*(Nếu không cài PostgreSQL, Backend vẫn tự động Fallback sang SQLite cục bộ `backend_api/network_db.sqlite3`).*
 
-### 5.2. Tạo môi trường ảo `venv` & cài toàn bộ thư viện Python
+### 7.2. Tạo môi trường ảo `venv` & cài toàn bộ thư viện Python
 ```bash
 python3 -m venv venv
 source venv/bin/activate
 pip install --upgrade pip
-
-# Cài Backend
 pip install -r backend_api/requirements.txt
-
-# Cài PyTorch bản CPU nhẹ (tránh tải 4GB CUDA gây đầy ổ cứng VM)
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-
-# Cài Network Agent & giải mã TLS
 pip install scapy cryptography pandas numpy cicflowmeter scikit-learn requests
-
-# Cấp quyền bắt gói tin không cần sudo cho Python trong venv
 sudo setcap cap_net_raw,cap_net_admin=eip "$(readlink -f $(which python3))"
 ```
 
-### 5.3. Chạy từng thành phần thủ công (3 Terminal riêng)
+### 7.3. Chạy từng thành phần thủ công (3 Terminal riêng)
 * **Terminal 1 (Backend):**
   ```bash
-  source venv/bin/activate
-  cd backend_api
+  source venv/bin/activate && cd backend_api
   python3 -m uvicorn app.main:app --host 0.0.0.0 --port 8000
   ```
 * **Terminal 2 (Frontend):**
   ```bash
-  cd frontend-dashboard
-  npm install
-  npm run dev -- --host
+  cd frontend-dashboard && npm install && npm run dev -- --host
   ```
-* **Terminal 3 (Chạy tay Agent nếu không bấm nút Start trên Web):**
+* **Terminal 3 (Agent thủ công nếu không bấm nút Start trên Web):**
   ```bash
-  source venv/bin/activate
-  cd network_agent
+  source venv/bin/activate && cd network_agent
   python3 live_pipeline.py
   ```
 
 ---
 
-## 6. Hướng Dẫn Bắt Gói Tin Từ Nhiều Thiết Bị Qua Module / Router Phát Wi-Fi
-
-### Trường hợp A: Dùng Router / Access Point cắm dây LAN (như FPT AX3000CV)
-1. Cắm dây mạng LAN từ cổng LAN Laptop vào cổng **LAN** của Access Point (đảm bảo Access Point đang ở chế độ AP/Bridge hoặc đã tắt DHCP).
-2. Trên VMware, thêm **Network Adapter 2** ở chế độ **Bridged** (trỏ đúng card Ethernet của Laptop trong *Virtual Network Editor*).
-3. Trên Ubuntu, chạy kịch bản cấu hình Gateway tự động:
-   ```bash
-   chmod +x setup_ap_gateway.sh
-   ./setup_ap_gateway.sh
-   ```
-   *(Script tự động gán IP `192.168.50.1`, bật NAT và cấp DHCP dải `192.168.50.10–100` cho điện thoại/laptop kết nối vào Wi-Fi).*
-4. Chạy `./start_all.sh`, trên Dashboard chọn đúng **Card** mạng thứ 2 (ví dụ `ens37`) rồi bấm **Start Sniffing**.
-
-### Trường hợp B: Dùng USB Wi-Fi cắm trực tiếp vào Ubuntu
-1. Cắm USB Wi-Fi vào máy tính $\rightarrow$ Trên VMware chọn **VM $\rightarrow$ Removable Devices $\rightarrow$ Chọn USB Wi-Fi $\rightarrow$ Connect**.
-2. Vào **Settings $\rightarrow$ Wi-Fi** trên Ubuntu $\rightarrow$ Bật **Turn On Wi-Fi Hotspot...**.
-3. Dùng điện thoại (Android/iOS) hoặc laptop (Windows) kết nối vào Wi-Fi vừa phát.
-4. Trên giao diện Web Dashboard, bấm nút làm mới bên cạnh ô **Card**, chọn card Wi-Fi (ví dụ `wlan0` hoặc chọn `any (Tất cả card mạng)`), sau đó bấm **Start Sniffing**.
-5. Hệ thống sẽ tự động tách từng địa chỉ `Client IP` thành các dòng riêng biệt trên Dashboard và lưu vào Lịch sử.
-
----
-
-## 7. Cấu Trúc Thư Mục Dự Án
+## 8. Cấu Trúc Thư Mục Dự Án
 
 ```
 Network-Monitoring/
-├── README.md                           # Hướng dẫn cài đặt, kiến trúc và vận hành
+├── README.md                           # Hướng dẫn cài đặt, cấu hình mạng và vận hành
 ├── setup_ubuntu.sh                     # Script cài đặt toàn bộ môi trường Ubuntu tự động
-├── start_all.sh                        # Script chạy đồng bộ Backend + Frontend (1 lệnh)
-├── docs/                               # Tài liệu phân tích & lộ trình đồ án
+├── setup_ap_gateway.sh                 # Script cấu hình Gateway + NAT cho Router FPT AX3000CV
+├── start_all.sh                        # Script chạy đồng bộ Gateway + Backend + Frontend (1 lệnh)
+├── docs/                               # Tài liệu đồ án & hướng dẫn cấu hình Router FPT AX3000CV
 │
 ├── backend_api/                        # MÁY CHỦ TRUNG TÂM (FASTAPI)
 │   ├── requirements.txt
