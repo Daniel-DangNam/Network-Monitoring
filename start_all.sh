@@ -28,6 +28,24 @@ sudo setcap cap_net_raw,cap_net_admin=eip "$PYTHON_REAL" 2>/dev/null || true
 # Dọn dẹp các tiến trình agent cũ nếu có để trạng thái ban đầu là STANDBY sạch sẽ
 pkill -f "live_pipeline.py" 2>/dev/null || true
 
+# 1b. Tự động bật Gateway AP nếu phát hiện có card mạng thứ 2 (nối với FPT AX3000CV)
+WAN_IFACE=$(ip route show default | awk '/default/ {print $5; exit}')
+AP_IFACE=""
+for dev in /sys/class/net/*; do
+    name=$(basename "$dev")
+    if [ "$name" != "lo" ] && [ "$name" != "$WAN_IFACE" ] && [[ "$name" != docker* ]] && [[ "$name" != veth* ]] && [[ "$name" != br-* ]]; then
+        AP_IFACE="$name"
+        break
+    fi
+done
+
+if [ -n "$AP_IFACE" ] && [ -f "$ROOT_DIR/setup_ap_gateway.sh" ]; then
+    echo "🌐 Phát hiện card mạng AP ($AP_IFACE) -> Tự động kích hoạt Gateway & DHCP..."
+    bash "$ROOT_DIR/setup_ap_gateway.sh" "$AP_IFACE"
+else
+    echo "ℹ️  Chạy ở chế độ 1 card mạng ($WAN_IFACE)."
+fi
+
 # Hàm dọn dẹp khi bấm Ctrl+C
 cleanup() {
     echo ""

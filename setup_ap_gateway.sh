@@ -46,10 +46,12 @@ if command -v nmcli &> /dev/null; then
     sudo nmcli device set "$AP_IFACE" managed no 2>/dev/null || true
 fi
 
-# 5. Gán IP tĩnh 192.168.50.1/24 cho card AP
+# 5. Gán IP tĩnh 192.168.50.1/24 cho card AP (và giữ luôn .3, .4 để tránh cục FPT cấp trùng)
 echo "🔧 Đang cấu hình IP tĩnh 192.168.50.1/24 cho $AP_IFACE..."
 sudo ip addr flush dev "$AP_IFACE"
 sudo ip addr add 192.168.50.1/24 dev "$AP_IFACE"
+sudo ip addr add 192.168.50.3/24 dev "$AP_IFACE" 2>/dev/null || true
+sudo ip addr add 192.168.50.4/24 dev "$AP_IFACE" 2>/dev/null || true
 sudo ip link set "$AP_IFACE" up
 
 # 6. Bật IP Forwarding & NAT (không thêm trùng luật nếu chạy nhiều lần)
