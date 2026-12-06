@@ -1,56 +1,172 @@
+import os
+import pickle
+from collections import deque
 import numpy as np
-from typing import Dict, Any, Optional
+from sklearn.linear_model import SGDClassifier
+from sklearn.preprocessing import StandardScaler
+
+TARGET_CLASSES = ["Streaming", "VoIP", "chat", "email", "file_transfer"]
+
 
 class OnlineTrafficClassifier:
     """
-    Lớp xử lý Online Machine Learning (Học máy trực tuyến) cho ĐATN.
-    Hỗ trợ học từng mẫu (sample-by-sample) hoặc mini-batch và thích ứng với Concept Drift.
+    Deep-Online Machine Learning Classifier: kết hợp 512-d Deep Embedding từ
+    model_final_Application_Label.pth (ResNet-18) và đặc trưng thống kê log1p,
+    học gia tăng qua partial_fit và tự lưu trạng thái.
     """
-    def __init__(self, n_features: int = 81):
+
+    def __init__(self, n_features: int = 78, embedding_dim: int = 512):
         self.n_features = n_features
-        self.classes_ = [
-            'Streaming', 'VPN-VoIP', 'VPN-chat', 'VPN-email', 'VPN-file_transfer',
-            'VPN-p2p', 'VPN-streaming', 'VoIP', 'chat', 'email', 'file_transfer'
-        ]
-        self._model = None
-        self._init_model()
+        self.embedding_dim = embedding_dim
+        self.classes_ = list(TARGET_CLASSES)
+        self._scaler = StandardScaler()
+        self._model = SGDClassifier(loss="log_loss", penalty="l2", alpha=1e-2, random_state=42)
+        self.is_fitted = False
+        self.samples_learned = 0
+        self._seen_classes: set[str] = set()
+        # shortcut: sliding-window drift check without river; upgrade to river.drift.ADWIN when river is installed on VM
+        self._recent_hits: deque[int] = deque(maxlen=40)
+        self._total_hits = 0
+        self._total_eval = 0
+        self.drift_detected = False
 
-    def _init_model(self):
-        try:
-            from sklearn.linear_model import SGDClassifier
-            self._model = SGDClassifier(loss="log_loss", penalty="l2", alpha=1e-4, random_state=42)
-            # Khởi tạo partial_fit với nhãn rỗng
-            dummy_x = np.zeros((len(self.classes_), self.n_features))
-            self._model.partial_fit(dummy_x, self.classes_, classes=self.classes_)
-            print("[Online ML] Khởi tạo mô hình SGD Online Learning thành công.")
-        except Exception as e:
-            print(f"[Online ML] Cảnh báo khi khởi tạo SGD: {e}")
+    def _prepare_vector(self, features, embedding=None) -> np.ndarray:
+        arr = np.asarray(features, dtype=np.float64).ravel()
+        if arr.size < self.n_features:
+            arr = np.pad(arr, (0, self.n_features - arr.size))
+        elif arr.size > self.n_features:
+            arr = arr[: self.n_features]
+        arr = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
+        x_log = np.sign(arr) * np.log1p(np.abs(arr))
 
-    def learn_one(self, x: np.ndarray, y: str):
-        """Học tăng cường một mẫu dữ liệu luồng mạng mới (Incremental Fit)"""
-        if self._model is None:
+        if embedding is None:
+            emb = np.zeros(self.embedding_dim, dtype=np.float64)
+        else:
+            emb = np.asarray(embedding, dtype=np.float64).ravel()
+            if emb.size < self.embedding_dim:
+                emb = np.pad(emb, (0, self.embedding_dim - emb.size))
+            elif emb.size > self.embedding_dim:
+                emb = emb[: self.embedding_dim]
+            emb = np.nan_to_num(emb, nan=0.0, posinf=0.0, neginf=0.0)
+
+        return np.concatenate([emb, x_log]).reshape(1, -1)
+
+    @property
+    def prequential_accuracy(self) -> float:
+        return (self._total_hits / self._total_eval) if self._total_eval > 0 else 0.0
+
+    def learn_one(self, features, label: str, embedding=None):
+        """Test-then-train một mẫu dữ liệu luồng mạng mới (Incremental Fit)."""
+        if label not in self.classes_:
             return
-        x_reshaped = np.array(x).reshape(1, -1)
-        self._model.partial_fit(x_reshaped, [y])
+        x_raw = self._prepare_vector(features, embedding)
 
-    def predict_one(self, x: np.ndarray) -> tuple[str, float]:
-        """Dự đoán nhãn và độ tự tin cho 1 vector đặc trưng"""
-        if self._model is None:
+        # Prequential evaluation (đo trước khi học)
+        if self.is_fitted:
+            pred, _ = self.predict_one(features, embedding=embedding)
+            hit = 1 if pred == label else 0
+            self._recent_hits.append(hit)
+            self._total_hits += hit
+            self._total_eval += 1
+            if len(self._recent_hits) >= 20:
+                recent_acc = sum(self._recent_hits) / len(self._recent_hits)
+                self.drift_detected = (self.prequential_accuracy - recent_acc) > 0.15
+
+        self._scaler.partial_fit(x_raw)
+        x_sc = self._scaler.transform(x_raw)
+        if not self.is_fitted:
+            self._model.partial_fit(x_sc, [label], classes=self.classes_)
+            self.is_fitted = True
+        else:
+            self._model.partial_fit(x_sc, [label])
+        self._seen_classes.add(label)
+        self.samples_learned += 1
+
+    def predict_one(self, features, embedding=None) -> tuple[str, float]:
+        """Dự đoán nhãn và độ tự tin từ vector đặc trưng + Deep Embedding."""
+        if not self.is_fitted or not self._seen_classes:
             return ("Unknown", 0.0)
-        x_reshaped = np.array(x).reshape(1, -1)
+        x_raw = self._prepare_vector(features, embedding)
+        x_sc = self._scaler.transform(x_raw)
         try:
-            probs = self._model.predict_proba(x_reshaped)[0]
-            max_idx = np.argmax(probs)
+            # Softmax trên decision_function với lớp đã thấy (tránh OvR gán 0.5 cho lớp chưa thấy)
+            scores = np.asarray(self._model.decision_function(x_sc), dtype=np.float64).ravel()
+            if scores.size == len(self.classes_):
+                masked = np.array(
+                    [scores[i] if self.classes_[i] in self._seen_classes else -1e9 for i in range(len(self.classes_))],
+                    dtype=np.float64,
+                )
+                shifted = masked - np.max(masked)
+                exp_s = np.exp(np.clip(shifted, -50, 0))
+                probs = exp_s / np.sum(exp_s)
+                max_idx = int(np.argmax(probs))
+                return (self.classes_[max_idx], float(probs[max_idx]))
+            probs = self._model.predict_proba(x_sc)[0]
+            max_idx = int(np.argmax(probs))
             return (self.classes_[max_idx], float(probs[max_idx]))
         except Exception:
-            pred = self._model.predict(x_reshaped)[0]
-            return (pred, 0.5)
+            pred = self._model.predict(x_sc)[0]
+            return (str(pred), 0.5)
+
+    def warm_start_from_csv(self, csv_dir: str, resnet_model, features_to_tensor_fn, extract_embedding_fn) -> int:
+        """Khởi động ấm từ các tệp CSV mẫu đã gắn nhãn thực tế trong data/csv/."""
+        import pandas as pd
+
+        files_map = {
+            "01_Sreaming.csv": "Streaming",
+            "02_File-transfer.csv": "file_transfer",
+            "03_Email.csv": "email",
+            "04_VoIP.csv": "VoIP",
+            "05_Chat.csv": "chat",
+        }
+        samples = []
+        for fname, label in files_map.items():
+            fp = os.path.join(csv_dir, fname)
+            if not os.path.exists(fp):
+                continue
+            df = pd.read_csv(fp).replace([np.inf, -np.inf], np.nan).dropna(subset=["flow_duration"])
+            num_cols = [c for c in df.columns if c not in ["Destination / Websites", "AI_Prediction", "Client_IP"]]
+            for _, row in df.iterrows():
+                vec = [float(row[c]) if pd.notna(row[c]) else 0.0 for c in num_cols]
+                samples.append((vec, label))
+
+        if not samples:
+            return 0
+
+        rng = np.random.RandomState(42)
+        for idx in rng.permutation(len(samples)):
+            vec, label = samples[idx]
+            t = features_to_tensor_fn(vec)
+            emb, _, _ = extract_embedding_fn(resnet_model, t)
+            self.learn_one(vec, label, embedding=emb)
+        return len(samples)
+
+    def save(self, path: str):
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        with open(path, "wb") as f:
+            pickle.dump(self, f)
+
+    @classmethod
+    def load(cls, path: str) -> "OnlineTrafficClassifier":
+        with open(path, "rb") as f:
+            obj = pickle.load(f)
+        if not isinstance(obj, cls):
+            raise TypeError("Invalid online classifier checkpoint")
+        return obj
+
 
 _default_classifier = None
 
-def get_online_classifier():
+
+def get_online_classifier(state_path: str | None = None) -> OnlineTrafficClassifier:
     global _default_classifier
     if _default_classifier is None:
+        if state_path and os.path.exists(state_path):
+            try:
+                _default_classifier = OnlineTrafficClassifier.load(state_path)
+                print(f"[Online ML] Đã nạp trạng thái đã học ({_default_classifier.samples_learned} mẫu) từ {state_path}")
+                return _default_classifier
+            except Exception as e:
+                print(f"[Online ML] Không thể nạp trạng thái cũ ({e}), khởi tạo mới.")
         _default_classifier = OnlineTrafficClassifier()
     return _default_classifier
-

@@ -40,3 +40,27 @@ def features_to_tensor(features_list):
     image_rgb = np.stack([image_9x9, image_9x9, image_9x9], axis=0)
     return torch.tensor(np.expand_dims(image_rgb, axis=0), dtype=torch.float32)
 
+def extract_deep_embedding(model, tensor_input):
+    """Chạy ResNet-18 một lượt duy nhất: trả về (embedding 512 chiều, nhãn 11-lớp, độ tự tin)."""
+    try:
+        from ai.rules import CLASS_NAMES
+    except ImportError:
+        from network_agent.ai.rules import CLASS_NAMES
+
+    with torch.no_grad():
+        x = model.conv1(tensor_input)
+        x = model.bn1(x)
+        x = model.relu(x)
+        x = model.maxpool(x)
+        x = model.layer1(x)
+        x = model.layer2(x)
+        x = model.layer3(x)
+        x = model.layer4(x)
+        pooled = model.avgpool(x)
+        flat = torch.flatten(pooled, 1)
+        logits = model.fc(flat)
+        probs = torch.softmax(logits, dim=1)
+        conf, idx = torch.max(probs, 1)
+
+    return flat.squeeze(0).cpu().numpy().astype(np.float64), CLASS_NAMES[idx.item()], float(conf.item())
+

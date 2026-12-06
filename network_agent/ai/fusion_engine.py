@@ -2,13 +2,17 @@ import torch
 
 try:
     from ai.rules import CLASS_NAMES, SNI_RULES_ADVANCED
+    from ai.resnet_model import extract_deep_embedding
 except ImportError:
     from network_agent.ai.rules import CLASS_NAMES, SNI_RULES_ADVANCED
+    from network_agent.ai.resnet_model import extract_deep_embedding
 
-def parallel_fusion_predict(model, tensor_input, sni_domain, protocol, dst_port=0):
+VALID_ONLINE_LABELS = {"Streaming", "VoIP", "chat", "email", "file_transfer"}
+
+def parallel_fusion_predict(model, tensor_input, sni_domain, protocol, dst_port=0, raw_features=None, online_clf=None):
     """
-    Hệ thống Dung hợp Quyết định (Decision-Level Fusion)
-    Chạy song song Rule-Based và AI, sau đó Trọng tài phân xử.
+    Hệ thống Dung hợp Quyết định 3 trụ cột (Rule-Based + ResNet-18 + Deep-Online ML).
+    Tự học Teacher-Student từ luồng có tên miền và dự đoán luồng ẩn danh/QUIC bằng Online ML.
     """
     domain_lower = str(sni_domain).lower().strip() if sni_domain else ""
     is_anonymous = domain_lower in ['', 'none', 'unknown', 'nan']
@@ -18,8 +22,8 @@ def parallel_fusion_predict(model, tensor_input, sni_domain, protocol, dst_port=
     # ==========================================
     rule_pred = "UNKNOWN"
     
-    # ---> VÁ LỖI CỨU CÁNH CHO LUỒNG GOOGLE MEET/VOIP ẨN DANH <---
-    if is_anonymous and protocol == 17 and (dst_port == 3478 or dst_port == 443 or dst_port >= 10000):
+    # Chỉ ép VoIP ẩn danh cho cổng STUN/RTP (3478, >=10000); KHÔNG ép UDP 443 vì QUIC YouTube/Chrome dùng cổng 443
+    if is_anonymous and protocol == 17 and (dst_port == 3478 or dst_port >= 10000):
         rule_pred = 'VoIP'
         
     # NẾU CÓ TÊN MIỀN RÕ RÀNG
@@ -50,26 +54,30 @@ def parallel_fusion_predict(model, tensor_input, sni_domain, protocol, dst_port=
                     break
 
     # ==========================================
-    # BÁC SĨ 2: AI RESNET-18 (Khám bằng Hành vi vật lý luồng)
+    # BÁC SĨ 2: AI RESNET-18 (Embedding 512d + Dự đoán gốc)
     # ==========================================
-    with torch.no_grad():
-        output = model(tensor_input)
-        probabilities = torch.softmax(output, dim=1)
-        confidence, idx = torch.max(probabilities, 1)
-        
-        ai_pred = CLASS_NAMES[idx.item()]
-        ai_conf = confidence.item()
+    embedding_512, ai_pred, ai_conf = extract_deep_embedding(model, tensor_input)
         
     core_ai_pred = ai_pred.replace('VPN-', '')
     if core_ai_pred == 'streaming':
         core_ai_pred = 'Streaming'
 
     # ==========================================
+    # BÁC SĨ 3: TEACHER-STUDENT DEEP-ONLINE ML
+    # ==========================================
+    if not is_anonymous and rule_pred in VALID_ONLINE_LABELS and online_clf is not None and raw_features is not None:
+        online_clf.learn_one(raw_features, rule_pred, embedding=embedding_512)
+
+    # ==========================================
     # TRỌNG TÀI DUNG HỢP (FUSION ENGINE) CHỐT HẠ KẾT QUẢ
     # ==========================================
     
-    # LUẬT 1: THANH TRỪNG VPN / ẨN DANH HOÀN TOÀN
+    # LUẬT 1: THANH TRỪNG VPN / ẨN DANH HOÀN TOÀN (chỉ chặn khi Online ML chưa nhận diện được)
     if is_anonymous and rule_pred != 'VoIP' and "VPN" in ai_pred:
+        if online_clf is not None and getattr(online_clf, "is_fitted", False) and raw_features is not None:
+            on_pred, on_conf = online_clf.predict_one(raw_features, embedding=embedding_512)
+            if on_conf >= 0.45 and on_pred in VALID_ONLINE_LABELS:
+                return on_pred
         return "IGNORED"
 
     # LUẬT 2: Đồng thuận tuyệt đối
@@ -86,9 +94,13 @@ def parallel_fusion_predict(model, tensor_input, sni_domain, protocol, dst_port=
     if rule_pred == 'chat' and core_ai_pred == 'VoIP' and ai_conf > 0.50:
         return 'VoIP'
 
-    # LUẬT 5: Rule-based bị mù
+    # LUẬT 5: Rule-based bị mù (QUIC / DoH / tên miền mới) -> Ưu tiên Deep-Online ML, sau đó ResNet-18
     if rule_pred == 'UNKNOWN':
-        if ai_conf > 0.50 and core_ai_pred in ['Streaming', 'VoIP', 'chat', 'email', 'file_transfer']:
+        if online_clf is not None and getattr(online_clf, "is_fitted", False) and raw_features is not None:
+            on_pred, on_conf = online_clf.predict_one(raw_features, embedding=embedding_512)
+            if on_conf >= 0.45 and on_pred in VALID_ONLINE_LABELS:
+                return on_pred
+        if ai_conf > 0.50 and core_ai_pred in VALID_ONLINE_LABELS:
             return core_ai_pred
         return "Unknown" 
 

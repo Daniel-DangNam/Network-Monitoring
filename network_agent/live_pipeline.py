@@ -22,9 +22,17 @@ try:
 except Exception:
     TLS_Ext_ServerName = None 
 
-# BỔ SUNG IMPORT HÀM DUNG HỢP TỪ AI_CORE MỚI
-from ai_core import load_ai_model, features_to_tensor, parallel_fusion_predict
+# BỔ SUNG IMPORT HÀM DUNG HỢP & DEEP-ONLINE ML TỪ AI_CORE
+from ai_core import (
+    load_ai_model,
+    features_to_tensor,
+    extract_deep_embedding,
+    parallel_fusion_predict,
+    get_online_classifier,
+)
 from cicflowmeter.sniffer import create_sniffer
+
+ONLINE_STATE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "online_learner_state.pkl")
 
 pcap_queue = queue.Queue()
 is_running = True
@@ -265,7 +273,7 @@ def _run_cicflowmeter(pcap_path: str, csv_out_path: str) -> bool:
         safe_print(f"-> [Lỗi Lõi CIC] Bỏ qua file do lỗi dịch: {e}")
         return False
 
-def process_data_loop(model):
+def process_data_loop(model, online_clf=None):
     global is_running, last_domain_by_client
     local_ips = get_local_host_ips()
     gateway_ips = get_gateway_and_dns_ips()
@@ -305,7 +313,7 @@ def process_data_loop(model):
                             continue
 
                         visited_websites = extract_domains_from_packets(client_pkts)
-                        prediction_result = analyze_with_ai(model, client_csv, visited_websites, client_ip)
+                        prediction_result = analyze_with_ai(model, client_csv, visited_websites, client_ip, online_clf=online_clf)
 
                         if prediction_result == "IGNORED":
                             safe_print(f"🛡️ [ANTI-VPN] ({client_ip}) Đã chặn luồng ẩn danh/VPN/Rác (Domain: {visited_websites}).")
@@ -347,7 +355,7 @@ def process_data_loop(model):
             if is_running:
                 safe_print(f"-> [Cảnh báo Luồng Xử Lý] Xảy ra lỗi ngoài ý muốn: {e}")
 
-def analyze_with_ai(model, csv_filename, visited_websites, client_ip="Local"):
+def analyze_with_ai(model, csv_filename, visited_websites, client_ip="Local", online_clf=None):
     global last_domain_by_client
     try:
         df = pd.read_csv(csv_filename)
@@ -372,6 +380,7 @@ def analyze_with_ai(model, csv_filename, visited_websites, client_ip="Local"):
         else:
             primary_domain = last_domain_by_client.get(client_ip, "Unknown")
         
+        learned_before = online_clf.samples_learned if online_clf else 0
         for index, row in df_numeric.iterrows():
             try:
                 protocol_val = 6
@@ -382,16 +391,31 @@ def analyze_with_ai(model, csv_filename, visited_websites, client_ip="Local"):
                 if 'dst_port' in row: dst_port_val = int(row['dst_port'])
                 elif 'Dst Port' in row: dst_port_val = int(row['Dst Port'])
                 
-                tensor_data = features_to_tensor(row.tolist())
+                raw_vec = row.tolist()
+                tensor_data = features_to_tensor(raw_vec)
                 
-                # GỌI HÀM DUNG HỢP QUYẾT ĐỊNH (FUSION)
-                result = parallel_fusion_predict(model, tensor_data, primary_domain, protocol_val, dst_port_val)
+                # GỌI HÀM DUNG HỢP 3 TRỤ CỘT (RULE + RESNET-18 + DEEP-ONLINE ML)
+                result = parallel_fusion_predict(
+                    model, tensor_data, primary_domain, protocol_val, dst_port_val,
+                    raw_features=raw_vec, online_clf=online_clf
+                )
                 
                 # CHỈ LƯU LẠI KẾT QUẢ NẾU KHÔNG PHẢI LÀ VPN/RÁC (SẼ LƯU CẢ "Unknown")
                 if result != "IGNORED":
                     predictions.append(result)
-                    valid_features.append(row.tolist())
+                    valid_features.append(raw_vec)
             except Exception: continue
+
+        if online_clf is not None and online_clf.samples_learned > learned_before:
+            try:
+                online_clf.save(ONLINE_STATE_PATH)
+            except Exception:
+                pass
+            drift_tag = " ⚠️ DRIFT" if online_clf.drift_detected else ""
+            safe_print(
+                f"🧠 [Online ML] Đã học {online_clf.samples_learned} mẫu | "
+                f"Prequential Acc: {online_clf.prequential_accuracy*100:.1f}%{drift_tag}"
+            )
                 
         # NẾU TOÀN BỘ CÁC LUỒNG BỊ PHÁN LÀ VPN/RÁC -> TRẢ VỀ IGNORED
         if not predictions: return "IGNORED"
@@ -523,11 +547,18 @@ def extract_domains(pcap_filename):
 def main():
     global is_running
     os.system('clear' if os.name == 'posix' else 'cls')
-    print("🚀 KHỞI ĐỘNG HỆ THỐNG GIÁM SÁT MẠNG TỰ ĐỘNG (FUSION VERSION) 🚀")
+    print("🚀 KHỞI ĐỘNG HỆ THỐNG GIÁM SÁT MẠNG TỰ ĐỘNG (DEEP-ONLINE FUSION) 🚀")
     model_path = os.path.join(BASE_AGENT_DIR, "model_final_Application_Label.pth")
     if not os.path.exists(model_path):
         model_path = os.path.join(BASE_AGENT_DIR, "models", "model_final_Application_Label.pth")
     model = load_ai_model(model_path)
+
+    online_clf = get_online_classifier(ONLINE_STATE_PATH)
+    if not online_clf.is_fitted:
+        warm_n = online_clf.warm_start_from_csv(DATASET_DIR, model, features_to_tensor, extract_deep_embedding)
+        if warm_n > 0:
+            online_clf.save(ONLINE_STATE_PATH)
+            print(f"🧠 [Online ML] Khởi động ấm thành công {warm_n} luồng mẫu (Prequential Acc: {online_clf.prequential_accuracy*100:.1f}%)")
     
     try:
         configured_duration = int(os.getenv("CAPTURE_DURATION", "30"))
@@ -536,7 +567,7 @@ def main():
 
     capture_thread = threading.Thread(target=capture_traffic_loop, args=(configured_duration,))
     capture_thread.daemon = True 
-    process_thread = threading.Thread(target=process_data_loop, args=(model,))
+    process_thread = threading.Thread(target=process_data_loop, args=(model, online_clf))
     process_thread.daemon = True
     
     capture_thread.start()
@@ -548,6 +579,11 @@ def main():
     print("\n[HỆ THỐNG] Đang chờ hoàn tất các luồng xử lý cuối cùng...")
     capture_thread.join(timeout=2)
     process_thread.join(timeout=2)
+    if online_clf.is_fitted:
+        try:
+            online_clf.save(ONLINE_STATE_PATH)
+        except Exception:
+            pass
     print("Đã thoát an toàn!")
     sys.exit(0)
 
