@@ -418,7 +418,7 @@ def extract_domains_from_packets(packets):
     tls_domains = []
     dns_domains = []
     
-    # LỌC RÁC
+    # LỌC RÁC (Quảng cáo, Pixel theo dõi, dịch vụ nền nhà mạng / HĐH điện thoại)
     BLACKLIST_KEYWORDS = [
         'doubleclick', 'syndication', 'analytics', 'clarity.ms', 'adsafe', 
         'adnxs', 'criteo', 'gstatic', 'cloudflareinsights', 'tracking', 
@@ -429,16 +429,20 @@ def extract_domains_from_packets(packets):
         'logger', 'tracker', 'optimizely', 'scorecardresearch', 'taboola', 
         'outbrain', 'amazon-adsystem', 'googletagmanager', 'cloudflareclient',
         'time.cloudflare', 'exp-tas.com', 'google.com.vn', 'google.com',
-        'azathoth', 'local', 'lan', 'wpad', 'vscode', 'vscode-cdn'
+        'azathoth', 'local', 'lan', 'wpad', 'vscode', 'vscode-cdn',
+        'px.dmp.', 'dmp.zaloapp', 'ads.zalo', 'stc-sp.zadn',
+        'vietteltammi', 'connectivitycheck', 'captive.apple', 'miui.com',
+        'xiaomi.com', 'heytap', 'coloros', 'samsungcloud', 'gvt1.com', 'gvt2.com',
+        'app-measurement', 'crashlytics', 'branch.io', 'adjust.com', 'appsflyer'
     ]
 
-    # Bổ sung ưu tiên các máy chủ Azure (Meet) và các sub-domain ảnh/avatar của Gmail
+    # Bổ sung ưu tiên các máy chủ ứng dụng thật (loại bỏ zaloapp vì trùng với px.dmp.zaloapp.com)
     PRIORITY_KEYWORDS = [
         # VoIP & Video Call
         'meet.google', 'teams', 'discord', 'zoom', 'skype', 'webrtc', 'cloudapp.azure.com',
         
         # Chat & Nhắn tin
-        'chat.zalo', 'zalo.me', 'zadn.vn', 'zalocdn', 'zaloapp', 'telegram', 't.me', 'messenger',
+        'chat.zalo', 'zalo.me', 'zadn.vn', 'msg.zalo', 'telegram', 't.me', 'messenger',
         
         # Email
         'mail-attachment', 'mail.google', 'ci3.googleusercontent', 'lh3.googleusercontent', 
@@ -449,9 +453,9 @@ def extract_domains_from_packets(packets):
         'drive.google', 'docs.google', 'drive-thirdparty', 'clients6.google', 'dropbox', 'onedrive', 'fbsbx', 'sharepoint', 
         'mediafire', 'mega.nz',
         
-        # Streaming
-        'youtube', 'googlevideo', 'ytimg', 'video.xx.fbcdn', 
-        'nflxvideo', 'netflix', 'vimeocdn', 'ttvnw'
+        # Streaming & Video/Social Media
+        'youtube', 'googlevideo', 'ytimg', 'video.xx.fbcdn', 'fbcdn.net', 'facebook.com',
+        'nflxvideo', 'netflix', 'vimeocdn', 'ttvnw', 'tiktokv', 'tiktokcdn'
     ]
 
     for pkt in packets:
@@ -483,24 +487,30 @@ def extract_domains_from_packets(packets):
             except Exception:
                 pass
     
-    def get_best_domain(domain_list):
-        if not domain_list: return None
+    def get_priority_domain(domain_list):
+        if not domain_list:
+            return None
         counts = Counter(domain_list)
-        
         for domain, _ in counts.most_common():
             if any(p in domain for p in PRIORITY_KEYWORDS):
                 return domain
-                
-        return counts.most_common(1)[0][0]
+        return None
 
-    best_tls = get_best_domain(tls_domains)
-    if best_tls:
-        return [best_tls]
-        
-    best_dns = get_best_domain(dns_domains)
-    if best_dns:
-        return [best_dns]
-        
+    # Ưu tiên tuyệt đối tên miền ứng dụng thật trên cả TLS lẫn DNS trước (tránh app dùng QUIC bị dịch vụ nền TCP TLS đè)
+    best_prio_tls = get_priority_domain(tls_domains)
+    if best_prio_tls:
+        return [best_prio_tls]
+
+    best_prio_dns = get_priority_domain(dns_domains)
+    if best_prio_dns:
+        return [best_prio_dns]
+
+    if tls_domains:
+        return [Counter(tls_domains).most_common(1)[0][0]]
+
+    if dns_domains:
+        return [Counter(dns_domains).most_common(1)[0][0]]
+
     return []
 
 def extract_domains(pcap_filename):
