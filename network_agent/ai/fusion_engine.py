@@ -45,6 +45,10 @@ def parallel_fusion_predict(model, tensor_input, sni_domain, protocol, dst_port=
             rule_pred = 'chat'
             if protocol == 17 or dst_port == 3478: 
                 rule_pred = 'VoIP'
+
+        # Facebook Video CDN theo vùng (video-hkg4-1.xx.fbcdn.net), không bắt nhầm scontent (ảnh/feed)
+        elif 'fbcdn.net' in domain_lower and 'video' in domain_lower:
+            rule_pred = 'Streaming'
                 
         # Quét từ điển cứng
         else:

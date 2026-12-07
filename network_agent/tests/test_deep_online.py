@@ -108,6 +108,44 @@ class TestDeepOnlineML(unittest.TestCase):
         res = parallel_fusion_predict(self.model, t, "www.youtube.com", 6, 443)
         self.assertEqual(res, "Streaming")
 
+    def test_streaming_cdn_rules_recognize_tiktok_fb_video_and_music(self):
+        x = [443.0, 6.0] + [100.0] * 76
+        t = features_to_tensor(x)
+        for domain in [
+            "v16-webapp-prime.tiktokcdn.com",
+            "video-hkg4-1.xx.fbcdn.net",
+            "audio-fa.scdn.co",
+            "spotifycdn.com",
+            "a128-z3.zmdcdn.me",
+            "cf-media.sndcdn.com",
+            "stream.nixcdn.com",
+        ]:
+            with self.subTest(domain=domain):
+                self.assertEqual(parallel_fusion_predict(self.model, t, domain, 6, 443), "Streaming")
+
+        # Social photo/feed CDN must NOT be hardcoded as Streaming
+        res_feed = parallel_fusion_predict(self.model, t, "scontent.xx.fbcdn.net", 6, 443)
+        self.assertNotEqual(res_feed, "Streaming")
+
+    def test_extract_domains_filters_noise_and_picks_streaming_cdn(self):
+        from scapy.all import IP, UDP, DNS, DNSQR
+        from live_pipeline import extract_domains_from_packets
+
+        def dns_pkt(qname):
+            return IP(src="192.168.50.10", dst="8.8.8.8") / UDP(sport=50000, dport=53) / DNS(rd=1, qd=DNSQR(qname=qname))
+
+        noisy_pkts = [
+            dns_pkt("www.google.cn"),
+            dns_pkt("events-api.soundcloud.com"),
+            dns_pkt("log-va.tiktokv.com"),
+            dns_pkt("mon.tiktokv.com"),
+            dns_pkt("abtest-sg.tiktokv.com"),
+        ]
+        self.assertEqual(extract_domains_from_packets(noisy_pkts), [])
+
+        mixed_pkts = noisy_pkts + [dns_pkt("v16.tiktokcdn.com")]
+        self.assertEqual(extract_domains_from_packets(mixed_pkts), ["v16.tiktokcdn.com"])
+
 
 if __name__ == "__main__":
     unittest.main()

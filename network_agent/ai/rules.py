@@ -15,7 +15,7 @@ SNI_RULES_ADVANCED = {
     'imap': 'email',
     'pop3': 'email',
 
-    # 2. STREAMING
+    # 2. STREAMING (Video & Music CDN sạch — không đưa tên miền feed/telemetry)
     'googlevideo.com': 'Streaming',
     'youtube.com': 'Streaming',
     'ytimg.com': 'Streaming',
@@ -24,6 +24,17 @@ SNI_RULES_ADVANCED = {
     'netflix.com': 'Streaming',
     'vimeocdn.com': 'Streaming',
     'ttvnw.net': 'Streaming',
+    'tiktokcdn.com': 'Streaming',
+    'tiktokcdn-us.com': 'Streaming',
+    'scdn.co': 'Streaming',
+    'spotifycdn.com': 'Streaming',
+    'spotify.com': 'Streaming',
+    'zingmp3.vn': 'Streaming',
+    'zmdcdn.me': 'Streaming',
+    'sndcdn.com': 'Streaming',
+    'soundcloud.com': 'Streaming',
+    'nhaccuatui.com': 'Streaming',
+    'nixcdn.com': 'Streaming',
     
     # 3. FILE TRANSFER
     'drive.google.com': 'file_transfer',

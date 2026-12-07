@@ -457,7 +457,9 @@ def extract_domains_from_packets(packets):
         'px.dmp.', 'dmp.zaloapp', 'ads.zalo', 'stc-sp.zadn',
         'vietteltammi', 'connectivitycheck', 'captive.apple', 'miui.com',
         'xiaomi.com', 'heytap', 'coloros', 'samsungcloud', 'gvt1.com', 'gvt2.com',
-        'app-measurement', 'crashlytics', 'branch.io', 'adjust.com', 'appsflyer'
+        'app-measurement', 'crashlytics', 'branch.io', 'adjust.com', 'appsflyer',
+        'www.google.cn', 'events-api.', 'log-', 'mon.', 'abtest',
+        'pixel.facebook', 'an.facebook', 'connect.facebook'
     ]
 
     # Bổ sung ưu tiên các máy chủ ứng dụng thật (loại bỏ zaloapp vì trùng với px.dmp.zaloapp.com)
@@ -477,9 +479,11 @@ def extract_domains_from_packets(packets):
         'drive.google', 'docs.google', 'drive-thirdparty', 'clients6.google', 'dropbox', 'onedrive', 'fbsbx', 'sharepoint', 
         'mediafire', 'mega.nz',
         
-        # Streaming & Video/Social Media
+        # Streaming & Video/Music CDN sạch
         'youtube', 'googlevideo', 'ytimg', 'video.xx.fbcdn', 'fbcdn.net', 'facebook.com',
-        'nflxvideo', 'netflix', 'vimeocdn', 'ttvnw', 'tiktokv', 'tiktokcdn'
+        'nflxvideo', 'netflix', 'vimeocdn', 'ttvnw', 'tiktokcdn',
+        'scdn.co', 'spotifycdn', 'spotify.com', 'zmdcdn.me', 'zingmp3.vn',
+        'sndcdn.com', 'soundcloud.com', 'nixcdn.com', 'nhaccuatui.com'
     ]
 
     for pkt in packets:
