@@ -462,7 +462,8 @@ def extract_domains_from_packets(packets):
         'app-measurement', 'crashlytics', 'branch.io', 'adjust.com', 'appsflyer',
         'www.google.cn', 'events-api.', 'log-', 'mon.', 'abtest',
         'pixel.facebook', 'an.facebook', 'connect.facebook',
-        'scontent.', 'instagram.', 'mmp.'
+        'scontent.', 'instagram.', 'mmp.',
+        'graph.facebook', 'graph.instagram', 'log.zalo', 'stats.zalo', 'metrics.zalo'
     ]
 
     # Bổ sung ưu tiên các máy chủ ứng dụng thật (loại bỏ zaloapp vì trùng với px.dmp.zaloapp.com)
@@ -471,8 +472,8 @@ def extract_domains_from_packets(packets):
         'meet.google', 'teams', 'discord', 'zoom', 'skype', 'webrtc', 'cloudapp.azure.com',
         
         # Chat & Nhắn tin
-        'chat.zalo', 'zalo.me', 'zadn.vn', 'msg.zalo', 'telegram', 't.me',
-        'messenger', 'edge-chat.messenger', 'mqtt-mini.facebook',
+        'chat.zalo', 'zalo.me', 'zadn.vn', 'msg.zalo', 'zaloapp.com', 'telegram', 't.me',
+        'messenger', 'edge-chat.messenger', 'mqtt-mini.facebook', 'chat-e2ee.facebook',
         
         # Email
         'mail-attachment', 'mail.google', 'ci3.googleusercontent', 'lh3.googleusercontent', 

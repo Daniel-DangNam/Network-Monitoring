@@ -41,7 +41,7 @@ def parallel_fusion_predict(model, tensor_input, sni_domain, protocol, dst_port=
             rule_pred = 'VoIP'
             
         # Ưu tiên các app có thể vừa Chat vừa Gọi điện (Zalo, Tele, Messenger)
-        elif any(app in domain_lower for app in ['zalo', 'zadn.vn', 'telegram', 'messenger', 'mqtt-mini.facebook', 'discord', 'skype']):
+        elif any(app in domain_lower for app in ['zalo', 'zadn.vn', 'telegram', 'messenger', 'mqtt-mini.facebook', 'chat-e2ee.facebook', 'discord', 'skype']):
             rule_pred = 'chat'
             if protocol == 17 or dst_port == 3478: 
                 rule_pred = 'VoIP'

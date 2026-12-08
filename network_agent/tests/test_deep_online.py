@@ -180,6 +180,37 @@ class TestDeepOnlineML(unittest.TestCase):
         pkt_phone = IP(src="192.168.50.10", dst="192.168.99.254") / UDP(sport=12345, dport=443)
         self.assertEqual(identify_client_ip(pkt_phone, {"192.168.50.1"}, {"192.168.50.2"}), "192.168.50.10")
 
+    def test_chat_noise_blocked_and_clean_chat_domains_recognized(self):
+        from scapy.all import IP, UDP, DNS, DNSQR
+        from live_pipeline import extract_domains_from_packets
+
+        def dns_pkt(qname):
+            return IP(src="192.168.50.10", dst="8.8.8.8") / UDP(sport=50000, dport=53) / DNS(rd=1, qd=DNSQR(qname=qname))
+
+        chat_junk = [
+            dns_pkt("graph.facebook.com"),
+            dns_pkt("b-graph.facebook.com"),
+            dns_pkt("graph.instagram.com"),
+            dns_pkt("log.zaloapp.com"),
+            dns_pkt("stats.zaloapp.com"),
+            dns_pkt("telemetry.discord.com"),
+        ]
+        self.assertEqual(extract_domains_from_packets(chat_junk), [])
+
+        self.assertEqual(
+            extract_domains_from_packets(chat_junk + [dns_pkt("chat-e2ee.facebook.com")]),
+            ["chat-e2ee.facebook.com"],
+        )
+        self.assertEqual(
+            extract_domains_from_packets(chat_junk + [dns_pkt("wpa.zaloapp.com")]),
+            ["wpa.zaloapp.com"],
+        )
+
+        x = [443.0, 6.0] + [100.0] * 76
+        t = features_to_tensor(x)
+        self.assertEqual(parallel_fusion_predict(self.model, t, "chat-e2ee.facebook.com", 6, 443), "chat")
+        self.assertEqual(parallel_fusion_predict(self.model, t, "wpa.zaloapp.com", 6, 443), "chat")
+
 
 if __name__ == "__main__":
     unittest.main()
