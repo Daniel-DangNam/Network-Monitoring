@@ -254,6 +254,44 @@ class TestDeepOnlineML(unittest.TestCase):
         self.assertEqual(parallel_fusion_predict(self.model, t, "substrate.office.com", 6, 443), "email")
         self.assertEqual(parallel_fusion_predict(self.model, t, "outlook.office365.com", 6, 443), "email")
 
+    def test_online_classifier_uses_mlp_and_warm_start_multi_epoch_learns_all_classes(self):
+        import pandas as pd
+        from sklearn.neural_network import MLPClassifier
+        from ai.resnet_model import extract_deep_embedding
+
+        clf = OnlineTrafficClassifier(n_features=78)
+        self.assertIsInstance(clf._model, MLPClassifier)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cols = [
+                "dst_port", "protocol", "flow_duration", "tot_fwd_pkts", "tot_bwd_pkts",
+            ] + [f"f{i}" for i in range(73)]
+            rows_stream = []
+            rows_chat = []
+            # Nonlinear XOR pattern on features 3 & 4 that a linear classifier cannot separate
+            for _ in range(15):
+                rows_stream.append([443.0, 6.0, 1000.0, 100.0, 100.0] + [10.0] * 73)
+                rows_stream.append([443.0, 6.0, 1000.0, 1.0, 1.0] + [10.0] * 73)
+                rows_chat.append([443.0, 6.0, 1000.0, 100.0, 1.0] + [10.0] * 73)
+                rows_chat.append([443.0, 6.0, 1000.0, 1.0, 100.0] + [10.0] * 73)
+            pd.DataFrame(rows_stream, columns=cols).to_csv(os.path.join(tmpdir, "01_Sreaming.csv"), index=False)
+            pd.DataFrame(rows_chat, columns=cols).to_csv(os.path.join(tmpdir, "05_Chat.csv"), index=False)
+
+            n = clf.warm_start_from_csv(tmpdir, self.model, features_to_tensor, extract_deep_embedding, epochs=15)
+            self.assertEqual(n, 60)
+            self.assertEqual(clf.samples_learned, 60)
+
+            hits = 0
+            for r in rows_stream:
+                emb, _, _ = extract_deep_embedding(self.model, features_to_tensor(r))
+                p, _ = clf.predict_one(r, embedding=emb)
+                hits += int(p == "Streaming")
+            for r in rows_chat:
+                emb, _, _ = extract_deep_embedding(self.model, features_to_tensor(r))
+                p, _ = clf.predict_one(r, embedding=emb)
+                hits += int(p == "chat")
+            self.assertGreaterEqual(hits / 60.0, 0.85)
+
 
 if __name__ == "__main__":
     unittest.main()

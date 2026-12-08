@@ -2,7 +2,7 @@ import os
 import pickle
 from collections import deque
 import numpy as np
-from sklearn.linear_model import SGDClassifier
+from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler
 
 TARGET_CLASSES = ["Streaming", "VoIP", "chat", "email", "file_transfer"]
@@ -20,7 +20,13 @@ class OnlineTrafficClassifier:
         self.embedding_dim = embedding_dim
         self.classes_ = list(TARGET_CLASSES)
         self._scaler = StandardScaler()
-        self._model = SGDClassifier(loss="log_loss", penalty="l2", alpha=1e-2, random_state=42)
+        self._model = MLPClassifier(
+            hidden_layer_sizes=(64,),
+            activation="relu",
+            alpha=1e-2,
+            learning_rate_init=1e-3,
+            random_state=42,
+        )
         self.is_fitted = False
         self.samples_learned = 0
         self._seen_classes: set[str] = set()
@@ -89,27 +95,25 @@ class OnlineTrafficClassifier:
         x_raw = self._prepare_vector(features, embedding)
         x_sc = self._scaler.transform(x_raw)
         try:
-            # Softmax trên decision_function với lớp đã thấy (tránh OvR gán 0.5 cho lớp chưa thấy)
-            scores = np.asarray(self._model.decision_function(x_sc), dtype=np.float64).ravel()
-            if scores.size == len(self.classes_):
+            probs = np.asarray(self._model.predict_proba(x_sc)[0], dtype=np.float64).ravel()
+            if probs.size == len(self.classes_):
                 masked = np.array(
-                    [scores[i] if self.classes_[i] in self._seen_classes else -1e9 for i in range(len(self.classes_))],
+                    [probs[i] if self.classes_[i] in self._seen_classes else 0.0 for i in range(len(self.classes_))],
                     dtype=np.float64,
                 )
-                shifted = masked - np.max(masked)
-                exp_s = np.exp(np.clip(shifted, -50, 0))
-                probs = exp_s / np.sum(exp_s)
-                max_idx = int(np.argmax(probs))
-                return (self.classes_[max_idx], float(probs[max_idx]))
-            probs = self._model.predict_proba(x_sc)[0]
+                total_p = float(np.sum(masked))
+                if total_p > 0.0:
+                    masked /= total_p
+                    max_idx = int(np.argmax(masked))
+                    return (self.classes_[max_idx], float(masked[max_idx]))
             max_idx = int(np.argmax(probs))
             return (self.classes_[max_idx], float(probs[max_idx]))
         except Exception:
             pred = self._model.predict(x_sc)[0]
             return (str(pred), 0.5)
 
-    def warm_start_from_csv(self, csv_dir: str, resnet_model, features_to_tensor_fn, extract_embedding_fn) -> int:
-        """Khởi động ấm từ các tệp CSV mẫu đã gắn nhãn thực tế trong data/csv/."""
+    def warm_start_from_csv(self, csv_dir: str, resnet_model, features_to_tensor_fn, extract_embedding_fn, epochs: int = 10) -> int:
+        """Khởi động ấm đa vòng từ các tệp CSV mẫu đã gắn nhãn thực tế trong data/csv/."""
         import pandas as pd
 
         files_map = {
@@ -119,7 +123,9 @@ class OnlineTrafficClassifier:
             "04_VoIP.csv": "VoIP",
             "05_Chat.csv": "chat",
         }
-        samples = []
+        vectors = []
+        raw_vecs = []
+        labels = []
         for fname, label in files_map.items():
             fp = os.path.join(csv_dir, fname)
             if not os.path.exists(fp):
@@ -128,18 +134,33 @@ class OnlineTrafficClassifier:
             num_cols = [c for c in df.columns if c not in ["Destination / Websites", "AI_Prediction", "Client_IP"]]
             for _, row in df.iterrows():
                 vec = [float(row[c]) if pd.notna(row[c]) else 0.0 for c in num_cols]
-                samples.append((vec, label))
+                emb, _, _ = extract_embedding_fn(resnet_model, features_to_tensor_fn(vec))
+                vectors.append(self._prepare_vector(vec, emb)[0])
+                raw_vecs.append((vec, emb))
+                labels.append(label)
 
-        if not samples:
+        if not vectors:
             return 0
 
+        x_all = np.vstack(vectors)
+        y_all = np.asarray(labels, dtype=object)
+        # Ổn định mean/std của StandardScaler trước khi học để tránh quên các mẫu đầu
+        self._scaler.partial_fit(x_all)
+
         rng = np.random.RandomState(42)
-        for idx in rng.permutation(len(samples)):
-            vec, label = samples[idx]
-            t = features_to_tensor_fn(vec)
-            emb, _, _ = extract_embedding_fn(resnet_model, t)
-            self.learn_one(vec, label, embedding=emb)
-        return len(samples)
+        for idx in rng.permutation(len(vectors)):
+            vec, emb = raw_vecs[idx]
+            self.learn_one(vec, labels[idx], embedding=emb)
+
+        if epochs > 1:
+            x_sc = self._scaler.transform(x_all)
+            batch_size = 64
+            for _ in range(epochs - 1):
+                perm = rng.permutation(len(vectors))
+                for start in range(0, len(vectors), batch_size):
+                    b_idx = perm[start : start + batch_size]
+                    self._model.partial_fit(x_sc[b_idx], y_all[b_idx])
+        return len(vectors)
 
     def save(self, path: str):
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
