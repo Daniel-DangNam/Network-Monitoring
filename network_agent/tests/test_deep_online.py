@@ -220,6 +220,18 @@ class TestDeepOnlineML(unittest.TestCase):
         self.assertEqual(dominant, "VoIP")
         self.assertEqual(counts, {"Streaming": 60, "VoIP": 5})
 
+    def test_extract_domains_does_not_block_mail_drive_meet_google_subdomains(self):
+        from scapy.all import IP, UDP, DNS, DNSQR
+        from live_pipeline import extract_domains_from_packets
+
+        def dns_pkt(qname):
+            return IP(src="192.168.50.10", dst="8.8.8.8") / UDP(sport=50000, dport=53) / DNS(rd=1, qd=DNSQR(qname=qname))
+
+        self.assertEqual(extract_domains_from_packets([dns_pkt("www.google.com"), dns_pkt("www.google.com.vn")]), [])
+        self.assertEqual(extract_domains_from_packets([dns_pkt("mail.google.com")]), ["mail.google.com"])
+        self.assertEqual(extract_domains_from_packets([dns_pkt("drive.google.com")]), ["drive.google.com"])
+        self.assertEqual(extract_domains_from_packets([dns_pkt("meet.google.com")]), ["meet.google.com"])
+
 
 if __name__ == "__main__":
     unittest.main()

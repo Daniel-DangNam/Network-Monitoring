@@ -469,7 +469,7 @@ def extract_domains_from_packets(packets):
         'bing', 'yandex', 'brave.com', 'pixel', 'ads', 'marketing', 
         'logger', 'tracker', 'optimizely', 'scorecardresearch', 'taboola', 
         'outbrain', 'amazon-adsystem', 'googletagmanager', 'cloudflareclient',
-        'time.cloudflare', 'exp-tas.com', 'google.com.vn', 'google.com',
+        'time.cloudflare', 'exp-tas.com', 'www.google.com.vn', 'www.google.com',
         'azathoth', 'local', 'lan', 'wpad', 'vscode', 'vscode-cdn',
         'px.dmp.', 'dmp.zaloapp', 'ads.zalo', 'stc-sp.zadn',
         'vietteltammi', 'connectivitycheck', 'captive.apple', 'miui.com',
