@@ -67,6 +67,15 @@ sudo iptables -C FORWARD -i "$AP_IFACE" -o "$WAN_IFACE" -j ACCEPT 2>/dev/null ||
 sudo iptables -C FORWARD -i "$WAN_IFACE" -o "$AP_IFACE" -m state --state RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || \
     sudo iptables -A FORWARD -i "$WAN_IFACE" -o "$AP_IFACE" -m state --state RELATED,ESTABLISHED -j ACCEPT
 
+# Tối ưu MTU (TCPMSS) & tắt TSO/GSO/GRO offload trên card ảo VMware (giữ nguyên tx/rx checksum)
+sudo iptables -t mangle -C FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || \
+    sudo iptables -t mangle -A FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+
+if command -v ethtool &> /dev/null; then
+    sudo ethtool -K "$AP_IFACE" tso off gso off gro off 2>/dev/null || true
+    sudo ethtool -K "$WAN_IFACE" tso off gso off gro off 2>/dev/null || true
+fi
+
 # 7. Cấu hình DHCP Server qua dnsmasq
 echo "📋 Đang cấu hình DHCP Server cấp dải 192.168.50.10 - 192.168.50.100..."
 sudo bash -c "cat > /etc/dnsmasq.d/ap_hotspot.conf << EOF
