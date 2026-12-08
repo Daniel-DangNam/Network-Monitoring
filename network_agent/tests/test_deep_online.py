@@ -146,6 +146,40 @@ class TestDeepOnlineML(unittest.TestCase):
         mixed_pkts = noisy_pkts + [dns_pkt("v16.tiktokcdn.com")]
         self.assertEqual(extract_domains_from_packets(mixed_pkts), ["v16.tiktokcdn.com"])
 
+    def test_extract_domains_blocks_fb_scontent_instagram_mmp_and_picks_messenger_or_fb_video(self):
+        from scapy.all import IP, UDP, DNS, DNSQR
+        from live_pipeline import extract_domains_from_packets
+
+        def dns_pkt(qname):
+            return IP(src="192.168.50.10", dst="8.8.8.8") / UDP(sport=50000, dport=53) / DNS(rd=1, qd=DNSQR(qname=qname))
+
+        junk_only = [
+            dns_pkt("scontent.xx.fbcdn.net"),
+            dns_pkt("instagram.fsgn5-22.fna.fbcdn.net"),
+            dns_pkt("mmp.shopee.vn"),
+        ]
+        self.assertEqual(extract_domains_from_packets(junk_only), [])
+
+        messenger_pkts = junk_only + [dns_pkt("mqtt-mini.facebook.com")]
+        self.assertEqual(extract_domains_from_packets(messenger_pkts), ["mqtt-mini.facebook.com"])
+
+        fb_video_pkts = junk_only + [dns_pkt("video-hkg4-1.xx.fbcdn.net")]
+        self.assertEqual(extract_domains_from_packets(fb_video_pkts), ["video-hkg4-1.xx.fbcdn.net"])
+
+    def test_fusion_mqtt_mini_facebook_is_chat_and_identify_client_ignores_254(self):
+        from scapy.all import IP, UDP
+        from live_pipeline import identify_client_ip
+
+        x = [443.0, 6.0] + [100.0] * 76
+        t = features_to_tensor(x)
+        self.assertEqual(parallel_fusion_predict(self.model, t, "mqtt-mini.facebook.com", 6, 443), "chat")
+
+        pkt_254 = IP(src="192.168.99.254", dst="8.8.8.8") / UDP(sport=12345, dport=443)
+        self.assertIsNone(identify_client_ip(pkt_254, {"192.168.50.1"}, {"192.168.50.2"}))
+
+        pkt_phone = IP(src="192.168.50.10", dst="192.168.99.254") / UDP(sport=12345, dport=443)
+        self.assertEqual(identify_client_ip(pkt_phone, {"192.168.50.1"}, {"192.168.50.2"}), "192.168.50.10")
+
 
 if __name__ == "__main__":
     unittest.main()

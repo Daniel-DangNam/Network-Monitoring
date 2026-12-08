@@ -196,11 +196,13 @@ def identify_client_ip(pkt, local_ips: set[str], gateway_ips: set[str] | None = 
         return None
 
     infra = gateway_ips or set()
+    is_src_infra = src_ip in infra or src_ip.endswith(".254")
+    is_dst_infra = dst_ip in infra or dst_ip.endswith(".254")
 
     # 1. Thiết bị khách (Điện thoại/Laptop khác) kết nối qua Wi-Fi Hotspot
-    if _is_private_ip(src_ip) and src_ip not in local_ips and src_ip not in infra:
+    if _is_private_ip(src_ip) and src_ip not in local_ips and not is_src_infra:
         return src_ip
-    if _is_private_ip(dst_ip) and dst_ip not in local_ips and dst_ip not in infra:
+    if _is_private_ip(dst_ip) and dst_ip not in local_ips and not is_dst_infra:
         return dst_ip
 
     # 2. Lưu lượng của chính máy trạm/VM hiện tại (bao gồm gói DNS/Gateway gửi tới infra)
@@ -209,9 +211,9 @@ def identify_client_ip(pkt, local_ips: set[str], gateway_ips: set[str] | None = 
     if dst_ip in local_ips:
         return dst_ip
 
-    if _is_private_ip(src_ip) and src_ip not in infra:
+    if _is_private_ip(src_ip) and not is_src_infra:
         return src_ip
-    if _is_private_ip(dst_ip) and dst_ip not in infra:
+    if _is_private_ip(dst_ip) and not is_dst_infra:
         return dst_ip
     return None
 
@@ -459,7 +461,8 @@ def extract_domains_from_packets(packets):
         'xiaomi.com', 'heytap', 'coloros', 'samsungcloud', 'gvt1.com', 'gvt2.com',
         'app-measurement', 'crashlytics', 'branch.io', 'adjust.com', 'appsflyer',
         'www.google.cn', 'events-api.', 'log-', 'mon.', 'abtest',
-        'pixel.facebook', 'an.facebook', 'connect.facebook'
+        'pixel.facebook', 'an.facebook', 'connect.facebook',
+        'scontent.', 'instagram.', 'mmp.'
     ]
 
     # Bổ sung ưu tiên các máy chủ ứng dụng thật (loại bỏ zaloapp vì trùng với px.dmp.zaloapp.com)
@@ -468,7 +471,8 @@ def extract_domains_from_packets(packets):
         'meet.google', 'teams', 'discord', 'zoom', 'skype', 'webrtc', 'cloudapp.azure.com',
         
         # Chat & Nhắn tin
-        'chat.zalo', 'zalo.me', 'zadn.vn', 'msg.zalo', 'telegram', 't.me', 'messenger',
+        'chat.zalo', 'zalo.me', 'zadn.vn', 'msg.zalo', 'telegram', 't.me',
+        'messenger', 'edge-chat.messenger', 'mqtt-mini.facebook',
         
         # Email
         'mail-attachment', 'mail.google', 'ci3.googleusercontent', 'lh3.googleusercontent', 
@@ -479,8 +483,8 @@ def extract_domains_from_packets(packets):
         'drive.google', 'docs.google', 'drive-thirdparty', 'clients6.google', 'dropbox', 'onedrive', 'fbsbx', 'sharepoint', 
         'mediafire', 'mega.nz',
         
-        # Streaming & Video/Music CDN sạch
-        'youtube', 'googlevideo', 'ytimg', 'video.xx.fbcdn', 'fbcdn.net', 'facebook.com',
+        # Streaming & Video/Music CDN sạch (bỏ fbcdn.net/facebook.com chung để tránh đè Messenger/ảnh feed)
+        'youtube', 'googlevideo', 'ytimg', 'video.xx.fbcdn', 'video-',
         'nflxvideo', 'netflix', 'vimeocdn', 'ttvnw', 'tiktokcdn',
         'scdn.co', 'spotifycdn', 'spotify.com', 'zmdcdn.me', 'zingmp3.vn',
         'sndcdn.com', 'soundcloud.com', 'nixcdn.com', 'nhaccuatui.com'
