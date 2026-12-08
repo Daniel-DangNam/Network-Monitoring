@@ -232,6 +232,12 @@ class TestDeepOnlineML(unittest.TestCase):
         self.assertEqual(extract_domains_from_packets([dns_pkt("drive.google.com")]), ["drive.google.com"])
         self.assertEqual(extract_domains_from_packets([dns_pkt("meet.google.com")]), ["meet.google.com"])
 
+    def test_fusion_recognizes_inbox_google_and_gmail_as_email(self):
+        x = [443.0, 6.0] + [100.0] * 76
+        t = features_to_tensor(x)
+        self.assertEqual(parallel_fusion_predict(self.model, t, "inbox.google.com", 6, 443), "email")
+        self.assertEqual(parallel_fusion_predict(self.model, t, "gmail.com", 6, 443), "email")
+
 
 if __name__ == "__main__":
     unittest.main()

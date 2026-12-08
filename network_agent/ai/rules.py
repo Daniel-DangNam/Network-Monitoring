@@ -8,6 +8,9 @@ CLASS_NAMES = [
 SNI_RULES_ADVANCED = {
     # 1. EMAIL
     'mail.google.com': 'email',
+    'inbox.google.com': 'email',
+    'gmail.com': 'email',
+    'mail-attachment': 'email',
     'outlook.live.com': 'email',
     'outlook.office.com': 'email',
     'outlook.office365.com': 'email',
