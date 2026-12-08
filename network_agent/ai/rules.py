@@ -14,6 +14,7 @@ SNI_RULES_ADVANCED = {
     'outlook.live.com': 'email',
     'outlook.office.com': 'email',
     'outlook.office365.com': 'email',
+    'substrate.office.com': 'email',
     'smtp': 'email',
     'imap': 'email',
     'pop3': 'email',

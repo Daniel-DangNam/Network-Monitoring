@@ -238,6 +238,22 @@ class TestDeepOnlineML(unittest.TestCase):
         self.assertEqual(parallel_fusion_predict(self.model, t, "inbox.google.com", 6, 443), "email")
         self.assertEqual(parallel_fusion_predict(self.model, t, "gmail.com", 6, 443), "email")
 
+    def test_outlook_and_microsoft_domains_not_blocked_while_telemetry_filtered(self):
+        from scapy.all import IP, UDP, DNS, DNSQR
+        from live_pipeline import extract_domains_from_packets
+
+        def dns_pkt(qname):
+            return IP(src="192.168.50.10", dst="8.8.8.8") / UDP(sport=50000, dport=53) / DNS(rd=1, qd=DNSQR(qname=qname))
+
+        ms_junk = [dns_pkt("events.data.microsoft.com"), dns_pkt("mobile.pipe.aria.microsoft.com")]
+        self.assertEqual(extract_domains_from_packets(ms_junk), [])
+        self.assertEqual(extract_domains_from_packets(ms_junk + [dns_pkt("substrate.office.com")]), ["substrate.office.com"])
+
+        x = [443.0, 6.0] + [100.0] * 76
+        t = features_to_tensor(x)
+        self.assertEqual(parallel_fusion_predict(self.model, t, "substrate.office.com", 6, 443), "email")
+        self.assertEqual(parallel_fusion_predict(self.model, t, "outlook.office365.com", 6, 443), "email")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -465,7 +465,8 @@ def extract_domains_from_packets(packets):
         'adnxs', 'criteo', 'gstatic', 'cloudflareinsights', 'tracking', 
         'telemetry', 'ggpht.com', 'adtraffic', 'adster', 'merino', 
         'fastly', 'mozilla', 'ubuntu.com', 'ntp.org', 'canonical', 
-        'googleapis', '1e100.net', 'metrics', 'windowsupdate', 'microsoft',
+        'googleapis', '1e100.net', 'metrics', 'windowsupdate',
+        'aria.microsoft', 'events.data.microsoft', 'telemetry.microsoft', 'vortex.data.microsoft',
         'bing', 'yandex', 'brave.com', 'pixel', 'ads', 'marketing', 
         'logger', 'tracker', 'optimizely', 'scorecardresearch', 'taboola', 
         'outbrain', 'amazon-adsystem', 'googletagmanager', 'cloudflareclient',
@@ -493,7 +494,7 @@ def extract_domains_from_packets(packets):
         # Email
         'mail-attachment', 'mail.google', 'ci3.googleusercontent', 'lh3.googleusercontent', 
         'lh4.googleusercontent', 'lh5.googleusercontent', 'lh6.googleusercontent', 'inbox.google', 'gmail.com',
-        'outlook', 'smtp', 'imap', 'pop3',
+        'outlook', 'substrate.office', 'smtp', 'imap', 'pop3',
         
         # File Transfer
         'drive.google', 'docs.google', 'drive-thirdparty', 'clients6.google', 'dropbox', 'onedrive', 'fbsbx', 'sharepoint', 
