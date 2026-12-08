@@ -211,6 +211,15 @@ class TestDeepOnlineML(unittest.TestCase):
         self.assertEqual(parallel_fusion_predict(self.model, t, "chat-e2ee.facebook.com", 6, 443), "chat")
         self.assertEqual(parallel_fusion_predict(self.model, t, "wpa.zaloapp.com", 6, 443), "chat")
 
+    def test_select_dominant_label_weights_by_packet_count(self):
+        from live_pipeline import select_dominant_label
+
+        preds = ["Streaming"] * 60 + ["VoIP"] * 5
+        weights = [5.0] * 60 + [600.0] * 5
+        dominant, counts = select_dominant_label(preds, weights)
+        self.assertEqual(dominant, "VoIP")
+        self.assertEqual(counts, {"Streaming": 60, "VoIP": 5})
+
 
 if __name__ == "__main__":
     unittest.main()

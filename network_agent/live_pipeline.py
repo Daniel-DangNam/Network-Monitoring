@@ -357,6 +357,19 @@ def process_data_loop(model, online_clf=None):
             if is_running:
                 safe_print(f"-> [Cảnh báo Luồng Xử Lý] Xảy ra lỗi ngoài ý muốn: {e}")
 
+def select_dominant_label(predictions: list[str], flow_weights: list[float] | None = None) -> tuple[str, dict[str, int]]:
+    """Chọn nhãn hành vi chủ đạo theo tổng số gói tin của từng luồng (tránh luồng nền nhỏ đè luồng media)."""
+    if not predictions:
+        return "IGNORED", {}
+    counts = Counter(predictions)
+    if not flow_weights or len(flow_weights) != len(predictions):
+        return counts.most_common(1)[0][0], dict(counts)
+    weighted_scores: dict[str, float] = defaultdict(float)
+    for pred, weight in zip(predictions, flow_weights):
+        weighted_scores[pred] += max(float(weight), 1.0)
+    dominant = max(weighted_scores.items(), key=lambda item: item[1])[0]
+    return dominant, dict(counts)
+
 def analyze_with_ai(model, csv_filename, visited_websites, client_ip="Local", online_clf=None):
     global last_domain_by_client
     try:
@@ -373,6 +386,7 @@ def analyze_with_ai(model, csv_filename, visited_websites, client_ip="Local", on
                 
         df_numeric = df_ordered.astype(float)
         predictions = []
+        flow_weights = []
         valid_features = []
         
         # Duy trì trạng thái tên miền riêng cho từng thiết bị (Client IP)
@@ -404,7 +418,9 @@ def analyze_with_ai(model, csv_filename, visited_websites, client_ip="Local", on
                 
                 # CHỈ LƯU LẠI KẾT QUẢ NẾU KHÔNG PHẢI LÀ VPN/RÁC (SẼ LƯU CẢ "Unknown")
                 if result != "IGNORED":
+                    pkt_weight = max(float(row.get('tot_fwd_pkts', 0.0)) + float(row.get('tot_bwd_pkts', 0.0)), 1.0)
                     predictions.append(result)
+                    flow_weights.append(pkt_weight)
                     valid_features.append(raw_vec)
             except Exception: continue
 
@@ -431,10 +447,9 @@ def analyze_with_ai(model, csv_filename, visited_websites, client_ip="Local", on
         export_df.to_csv(CSV_OUT_PATH, mode='a', header=write_header, index=False)
         safe_print(f"💾 [DATASET] ({client_ip}) Đã lưu {len(predictions)} luồng hợp lệ vào {CSV_OUT_PATH}")
         
-        label_counts = Counter(predictions)
-        most_common_label = label_counts.most_common(1)[0][0]
+        most_common_label, label_counts = select_dominant_label(predictions, flow_weights)
         
-        safe_print(f"🤖 [AI-FUSION] ({client_ip}) Hành vi chốt hạ: {most_common_label} (Chi tiết: {dict(label_counts)})")
+        safe_print(f"🤖 [AI-FUSION] ({client_ip}) Hành vi chốt hạ: {most_common_label} (Chi tiết: {label_counts})")
         return most_common_label
     except Exception as e:
         safe_print(f"[AI] Lỗi phân tích ({client_ip}): {e}")
