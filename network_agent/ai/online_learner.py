@@ -21,7 +21,7 @@ class OnlineTrafficClassifier:
         self.classes_ = list(TARGET_CLASSES)
         self._scaler = StandardScaler()
         self._model = MLPClassifier(
-            hidden_layer_sizes=(64,),
+            hidden_layer_sizes=(128, 64),
             activation="relu",
             alpha=1e-2,
             learning_rate_init=1e-3,
@@ -112,7 +112,7 @@ class OnlineTrafficClassifier:
             pred = self._model.predict(x_sc)[0]
             return (str(pred), 0.5)
 
-    def warm_start_from_csv(self, csv_dir: str, resnet_model, features_to_tensor_fn, extract_embedding_fn, epochs: int = 10) -> int:
+    def warm_start_from_csv(self, csv_dir: str, resnet_model, features_to_tensor_fn, extract_embedding_fn, epochs: int = 30) -> int:
         """Khởi động ấm đa vòng từ các tệp CSV mẫu đã gắn nhãn thực tế trong data/csv/."""
         import pandas as pd
 
