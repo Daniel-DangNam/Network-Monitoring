@@ -22,8 +22,8 @@ def parallel_fusion_predict(model, tensor_input, sni_domain, protocol, dst_port=
     # ==========================================
     rule_pred = "UNKNOWN"
     
-    # Chỉ ép VoIP ẩn danh cho cổng STUN/RTP (3478, >=10000); KHÔNG ép UDP 443 vì QUIC YouTube/Chrome dùng cổng 443
-    if is_anonymous and protocol == 17 and (dst_port == 3478 or dst_port >= 10000):
+    # Chỉ ép VoIP ẩn danh cho cổng STUN/RTP/Zalo-Call/Zoom (3478, 4200, 8801-8802, >=10000); KHÔNG ép UDP 443 vì QUIC YouTube/Chrome dùng cổng 443
+    if is_anonymous and protocol == 17 and (dst_port in (3478, 4200, 8801, 8802) or dst_port >= 10000):
         rule_pred = 'VoIP'
         
     # NẾU CÓ TÊN MIỀN RÕ RÀNG
