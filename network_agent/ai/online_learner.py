@@ -35,6 +35,9 @@ class OnlineTrafficClassifier:
         self._total_hits = 0
         self._total_eval = 0
         self.drift_detected = False
+        # Balanced Experience Replay buffer (tối đa 50 mẫu/lớp chống quên lớp cũ khi chạy 1 app lâu)
+        self._replay_buffer: dict[str, deque] = {c: deque(maxlen=50) for c in TARGET_CLASSES}
+        self._rng = np.random.RandomState(42)
 
     def _prepare_vector(self, features, embedding=None) -> np.ndarray:
         arr = np.asarray(features, dtype=np.float64).ravel()
@@ -79,13 +82,33 @@ class OnlineTrafficClassifier:
                 self.drift_detected = (self.prequential_accuracy - recent_acc) > 0.15
 
         self._scaler.partial_fit(x_raw)
-        x_sc = self._scaler.transform(x_raw)
+
+        # Khởi tạo an toàn nếu nạp từ checkpoint cũ chưa có replay buffer
+        if not hasattr(self, "_replay_buffer") or not isinstance(self._replay_buffer, dict):
+            self._replay_buffer = {c: deque(maxlen=50) for c in self.classes_}
+        if not hasattr(self, "_rng"):
+            self._rng = np.random.RandomState(42)
+
+        # Ghép mẫu mới với 1 mẫu đại diện từ mỗi lớp khác (Balanced Experience Replay)
+        batch_x = [x_raw[0]]
+        batch_y = [label]
+        for other_c in self.classes_:
+            if other_c == label:
+                continue
+            buf = self._replay_buffer.get(other_c)
+            if buf:
+                pick = buf[int(self._rng.randint(0, len(buf)))]
+                batch_x.append(pick)
+                batch_y.append(other_c)
+
+        x_sc = self._scaler.transform(np.vstack(batch_x))
         if not self.is_fitted:
-            self._model.partial_fit(x_sc, [label], classes=self.classes_)
+            self._model.partial_fit(x_sc, batch_y, classes=self.classes_)
             self.is_fitted = True
         else:
-            self._model.partial_fit(x_sc, [label])
-        self._seen_classes.add(label)
+            self._model.partial_fit(x_sc, batch_y)
+        self._replay_buffer[label].append(x_raw[0])
+        self._seen_classes.update(batch_y)
         self.samples_learned += 1
 
     def predict_one(self, features, embedding=None) -> tuple[str, float]:
