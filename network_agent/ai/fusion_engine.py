@@ -98,13 +98,15 @@ def parallel_fusion_predict(model, tensor_input, sni_domain, protocol, dst_port=
     if rule_pred == 'chat' and core_ai_pred == 'VoIP' and ai_conf > 0.50:
         return 'VoIP'
 
-    # LUẬT 5: Rule-based bị mù (QUIC / DoH / tên miền mới) -> Ưu tiên Deep-Online ML (>=65%), sau đó ResNet-18 (>70%)
+    # LUẬT 5: Rule-based bị mù (QUIC / DoH / tên miền mới)
+    # chat/email thường chia xác suất cho nhau trên phiên HTTPS ngắn -> ngưỡng 0.45; các lớp khác giữ >= 0.62 để tránh đoán bừa
     if rule_pred == 'UNKNOWN':
         if online_clf is not None and getattr(online_clf, "is_fitted", False) and raw_features is not None:
             on_pred, on_conf = online_clf.predict_one(raw_features, embedding=embedding_512)
-            if on_conf >= 0.65 and on_pred in VALID_ONLINE_LABELS:
+            req_conf = 0.45 if on_pred in ("chat", "email") else 0.62
+            if on_conf >= req_conf and on_pred in VALID_ONLINE_LABELS:
                 return on_pred
-        if ai_conf > 0.70 and core_ai_pred in VALID_ONLINE_LABELS:
+        if ai_conf > 0.65 and core_ai_pred in VALID_ONLINE_LABELS:
             return core_ai_pred
         return "Unknown" 
 
