@@ -76,11 +76,11 @@ def parallel_fusion_predict(model, tensor_input, sni_domain, protocol, dst_port=
     # TRỌNG TÀI DUNG HỢP (FUSION ENGINE) CHỐT HẠ KẾT QUẢ
     # ==========================================
     
-    # LUẬT 1: THANH TRỪNG VPN / ẨN DANH HOÀN TOÀN (chỉ chặn khi Online ML chưa nhận diện được)
+    # LUẬT 1: THANH TRỪNG VPN / ẨN DANH HOÀN TOÀN (chỉ chặn khi Online ML chưa nhận diện chắc chắn)
     if is_anonymous and rule_pred != 'VoIP' and "VPN" in ai_pred:
         if online_clf is not None and getattr(online_clf, "is_fitted", False) and raw_features is not None:
             on_pred, on_conf = online_clf.predict_one(raw_features, embedding=embedding_512)
-            if on_conf >= 0.45 and on_pred in VALID_ONLINE_LABELS:
+            if on_conf >= 0.65 and on_pred in VALID_ONLINE_LABELS:
                 return on_pred
         return "IGNORED"
 
@@ -98,13 +98,13 @@ def parallel_fusion_predict(model, tensor_input, sni_domain, protocol, dst_port=
     if rule_pred == 'chat' and core_ai_pred == 'VoIP' and ai_conf > 0.50:
         return 'VoIP'
 
-    # LUẬT 5: Rule-based bị mù (QUIC / DoH / tên miền mới) -> Ưu tiên Deep-Online ML, sau đó ResNet-18
+    # LUẬT 5: Rule-based bị mù (QUIC / DoH / tên miền mới) -> Ưu tiên Deep-Online ML (>=65%), sau đó ResNet-18 (>70%)
     if rule_pred == 'UNKNOWN':
         if online_clf is not None and getattr(online_clf, "is_fitted", False) and raw_features is not None:
             on_pred, on_conf = online_clf.predict_one(raw_features, embedding=embedding_512)
-            if on_conf >= 0.45 and on_pred in VALID_ONLINE_LABELS:
+            if on_conf >= 0.65 and on_pred in VALID_ONLINE_LABELS:
                 return on_pred
-        if ai_conf > 0.50 and core_ai_pred in VALID_ONLINE_LABELS:
+        if ai_conf > 0.70 and core_ai_pred in VALID_ONLINE_LABELS:
             return core_ai_pred
         return "Unknown" 
 

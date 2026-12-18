@@ -305,6 +305,13 @@ def process_data_loop(model, online_clf=None):
                     if c_pkt_count < 5:
                         continue
 
+                    visited_websites = extract_domains_from_packets(client_pkts)
+                    # Lọc traffic nền lúc thiết bị nghỉ (<80 gói và không có tên miền dịch vụ)
+                    if c_pkt_count < 80 and not visited_websites:
+                        last_domain_by_client.pop(client_ip, None)
+                        safe_print(f"💤 [IDLE] ({client_ip}) Bỏ qua {c_pkt_count} gói nền (không có tên miền hoạt động).")
+                        continue
+
                     safe_ip = client_ip.replace(":", "_").replace(".", "_")
                     client_pcap = f"{abs_pcap}.{safe_ip}.pcap"
                     client_csv = f"{abs_pcap}.{safe_ip}.csv"
@@ -314,14 +321,14 @@ def process_data_loop(model, online_clf=None):
                         if not _run_cicflowmeter(client_pcap, client_csv):
                             continue
 
-                        visited_websites = extract_domains_from_packets(client_pkts)
                         prediction_result = analyze_with_ai(model, client_csv, visited_websites, client_ip, online_clf=online_clf)
 
                         if prediction_result == "IGNORED":
                             safe_print(f"🛡️ [ANTI-VPN] ({client_ip}) Đã chặn luồng ẩn danh/VPN/Rác (Domain: {visited_websites}).")
                             continue
 
-                        prev_domain = last_domain_by_client.get(client_ip, "Unknown")
+                        cached_entry = last_domain_by_client.get(client_ip)
+                        prev_domain = cached_entry[0] if isinstance(cached_entry, tuple) else (cached_entry or "Unknown")
                         display_websites = visited_websites if visited_websites else ([prev_domain] if prev_domain != "Unknown" else [])
 
                         log_data = {
@@ -389,12 +396,18 @@ def analyze_with_ai(model, csv_filename, visited_websites, client_ip="Local", on
         flow_weights = []
         valid_features = []
         
-        # Duy trì trạng thái tên miền riêng cho từng thiết bị (Client IP)
+        # Duy trì trạng thái tên miền riêng cho từng thiết bị (TTL = 1 chu kỳ để không dính tên miền cũ khi đổi app)
         if visited_websites and visited_websites[0] != "Unknown":
             primary_domain = visited_websites[0]
-            last_domain_by_client[client_ip] = primary_domain
+            last_domain_by_client[client_ip] = (primary_domain, 1)
         else:
-            primary_domain = last_domain_by_client.get(client_ip, "Unknown")
+            cached_entry = last_domain_by_client.get(client_ip)
+            if isinstance(cached_entry, tuple) and cached_entry[1] > 0:
+                primary_domain = cached_entry[0]
+                last_domain_by_client[client_ip] = (primary_domain, cached_entry[1] - 1)
+            else:
+                last_domain_by_client.pop(client_ip, None)
+                primary_domain = "Unknown"
         
         learned_before = online_clf.samples_learned if online_clf else 0
         for index, row in df_numeric.iterrows():
@@ -479,7 +492,8 @@ def extract_domains_from_packets(packets):
         'www.google.cn', 'events-api.', 'log-', 'mon.', 'abtest',
         'pixel.facebook', 'an.facebook', 'connect.facebook',
         'scontent.', 'instagram.', 'mmp.',
-        'graph.facebook', 'graph.instagram', 'log.zalo', 'stats.zalo', 'metrics.zalo'
+        'graph.facebook', 'graph.instagram', 'log.zalo', 'stats.zalo', 'metrics.zalo',
+        'frontier.tiktokv', 'tiktokv.com', 'onedscolprd', 'applicationinsights.azure'
     ]
 
     # Bổ sung ưu tiên các máy chủ ứng dụng thật (loại bỏ zaloapp vì trùng với px.dmp.zaloapp.com)
