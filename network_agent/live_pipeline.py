@@ -365,16 +365,24 @@ def process_data_loop(model, online_clf=None):
                 safe_print(f"-> [Cảnh báo Luồng Xử Lý] Xảy ra lỗi ngoài ý muốn: {e}")
 
 def select_dominant_label(predictions: list[str], flow_weights: list[float] | None = None) -> tuple[str, dict[str, int]]:
-    """Chọn nhãn hành vi chủ đạo theo tổng số gói tin của từng luồng (tránh luồng nền nhỏ đè luồng media)."""
+    """Chọn nhãn hành vi chủ đạo theo tổng số gói tin của từng luồng (không để Unknown áp đảo khi đã có đủ bằng chứng hành vi)."""
     if not predictions:
         return "IGNORED", {}
     counts = Counter(predictions)
     if not flow_weights or len(flow_weights) != len(predictions):
+        known_counts = {k: v for k, v in counts.items() if k != "Unknown"}
+        if known_counts and sum(known_counts.values()) >= 0.25 * len(predictions):
+            return max(known_counts.items(), key=lambda item: item[1])[0], dict(counts)
         return counts.most_common(1)[0][0], dict(counts)
     weighted_scores: dict[str, float] = defaultdict(float)
     for pred, weight in zip(predictions, flow_weights):
         weighted_scores[pred] += max(float(weight), 1.0)
-    dominant = max(weighted_scores.items(), key=lambda item: item[1])[0]
+    total_weight = sum(weighted_scores.values())
+    known_scores = {k: v for k, v in weighted_scores.items() if k != "Unknown"}
+    if known_scores and (sum(known_scores.values()) >= 0.25 * total_weight or sum(known_scores.values()) >= 60.0):
+        dominant = max(known_scores.items(), key=lambda item: item[1])[0]
+    else:
+        dominant = max(weighted_scores.items(), key=lambda item: item[1])[0]
     return dominant, dict(counts)
 
 def analyze_with_ai(model, csv_filename, visited_websites, client_ip="Local", online_clf=None):
