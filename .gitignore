@@ -18,8 +18,11 @@ network_agent/agent.log
 network_agent/traffic_*.csv
 network_agent/csv/*.csv
 
-# Tránh trùng lặp file model dung lượng lớn
+# Tránh trùng lặp file model dung lượng lớn (giữ lại các model 5-class sạch)
 network_agent/models/*.pth
+!network_agent/models/resnet18_5class_clean.pth
+!network_agent/models/resnet18_5class_v2.pth
+!network_agent/models/resnet18_5class_v3.pth
 
 # Tools & plugins không thuộc đồ án
 ponytail/

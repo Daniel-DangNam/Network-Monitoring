@@ -11,7 +11,6 @@ export const PREDICTION_COLORS = {
     'Normal': '#22c55e',
     'Malicious': '#ef4444',
     'Anomaly': '#ef4444',
-    'Unknown': '#64748b',         // Xám
     'Default': '#8b5cf6'
 };
 
@@ -20,8 +19,7 @@ export const PREDICTION_DISPLAY_NAMES = {
     'VoIP': 'VoIP',
     'chat': 'Chat',
     'email': 'Email',
-    'file_transfer': 'File Transfer',
-    'Unknown': 'Unknown'
+    'file_transfer': 'File Transfer'
 };
 
 export function getPredictionColor(label) {
@@ -29,7 +27,8 @@ export function getPredictionColor(label) {
 }
 
 export function formatPredictionLabel(label) {
-    return PREDICTION_DISPLAY_NAMES[label] || label || 'Unknown';
+    if (!label || label === 'Unknown' || label === 'IGNORED') return '';
+    return PREDICTION_DISPLAY_NAMES[label] || label;
 }
 
 export function getBadgeStyle(label) {

@@ -157,7 +157,7 @@ class OnlineTrafficClassifier:
             num_cols = [c for c in df.columns if c not in ["Destination / Websites", "AI_Prediction", "Client_IP"]]
             for _, row in df.iterrows():
                 vec = [float(row[c]) if pd.notna(row[c]) else 0.0 for c in num_cols]
-                emb, _, _ = extract_embedding_fn(resnet_model, features_to_tensor_fn(vec))
+                emb, _, _ = extract_embedding_fn(resnet_model, features_to_tensor_fn(row))
                 vectors.append(self._prepare_vector(vec, emb)[0])
                 raw_vecs.append((vec, emb))
                 labels.append(label)

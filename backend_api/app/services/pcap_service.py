@@ -21,9 +21,14 @@ class PcapService:
         if agent_dir not in sys.path:
             sys.path.insert(0, agent_dir)
         from ai_core import load_ai_model
-        model_path = os.path.join(agent_dir, "model_final_Application_Label.pth")
-        if not os.path.exists(model_path):
-            model_path = os.path.join(agent_dir, "models", "model_final_Application_Label.pth")
+        model_candidates = [
+            os.path.join(agent_dir, "models", "resnet18_5class_v3.pth"),
+            os.path.join(agent_dir, "models", "resnet18_5class_v2.pth"),
+            os.path.join(agent_dir, "models", "resnet18_5class_clean.pth"),
+            os.path.join(agent_dir, "model_final_Application_Label.pth"),
+            os.path.join(agent_dir, "models", "model_final_Application_Label.pth"),
+        ]
+        model_path = next((p for p in model_candidates if os.path.exists(p)), model_candidates[-1])
         cls._cached_model = load_ai_model(model_path)
         return cls._cached_model
 
@@ -154,9 +159,9 @@ class PcapService:
                             flow_src = str(df.at[idx, "src_ip"]) if "src_ip" in df.columns else ""
                             flow_dst = str(df.at[idx, "dst_ip"]) if "dst_ip" in df.columns else ""
                             flow_domain = ip_domain_map.get(flow_dst) or ip_domain_map.get(flow_src) or primary_domain
-                            tensor_data = features_to_tensor(row.tolist())
+                            tensor_data = features_to_tensor(row)
                             label = parallel_fusion_predict(model, tensor_data, flow_domain, proto_val, dport_val)
-                            if label != "IGNORED":
+                            if label and label not in ("IGNORED", "Unknown"):
                                 predicted_labels.append(label)
             except Exception:
                 pass
@@ -176,7 +181,7 @@ class PcapService:
                 except Exception:
                     pass
 
-            summary_label = Counter(predicted_labels).most_common(1)[0][0] if predicted_labels else "Unknown"
+            summary_label = Counter(predicted_labels).most_common(1)[0][0] if predicted_labels else None
             unique_labels = list(dict.fromkeys(predicted_labels))
 
             return {

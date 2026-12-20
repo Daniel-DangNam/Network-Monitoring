@@ -306,10 +306,9 @@ def process_data_loop(model, online_clf=None):
                         continue
 
                     visited_websites = extract_domains_from_packets(client_pkts)
-                    # Lọc traffic nền lúc thiết bị nghỉ (<80 gói và không có tên miền dịch vụ)
+                    # Lọc bỏ im lặng traffic nền lúc thiết bị nghỉ (<80 gói và không có tên miền dịch vụ)
                     if c_pkt_count < 80 and not visited_websites:
                         last_domain_by_client.pop(client_ip, None)
-                        safe_print(f"💤 [IDLE] ({client_ip}) Bỏ qua {c_pkt_count} gói nền (không có tên miền hoạt động).")
                         continue
 
                     safe_ip = client_ip.replace(":", "_").replace(".", "_")
@@ -323,8 +322,7 @@ def process_data_loop(model, online_clf=None):
 
                         prediction_result = analyze_with_ai(model, client_csv, visited_websites, client_ip, online_clf=online_clf)
 
-                        if prediction_result == "IGNORED":
-                            safe_print(f"🛡️ [ANTI-VPN] ({client_ip}) Đã chặn luồng ẩn danh/VPN/Rác (Domain: {visited_websites}).")
+                        if not prediction_result or prediction_result in ("IGNORED", "Unknown"):
                             continue
 
                         cached_entry = last_domain_by_client.get(client_ip)
@@ -364,25 +362,17 @@ def process_data_loop(model, online_clf=None):
             if is_running:
                 safe_print(f"-> [Cảnh báo Luồng Xử Lý] Xảy ra lỗi ngoài ý muốn: {e}")
 
-def select_dominant_label(predictions: list[str], flow_weights: list[float] | None = None) -> tuple[str, dict[str, int]]:
-    """Chọn nhãn hành vi chủ đạo theo tổng số gói tin của từng luồng (không để Unknown áp đảo khi đã có đủ bằng chứng hành vi)."""
-    if not predictions:
-        return "IGNORED", {}
-    counts = Counter(predictions)
-    if not flow_weights or len(flow_weights) != len(predictions):
-        known_counts = {k: v for k, v in counts.items() if k != "Unknown"}
-        if known_counts and sum(known_counts.values()) >= 0.25 * len(predictions):
-            return max(known_counts.items(), key=lambda item: item[1])[0], dict(counts)
-        return counts.most_common(1)[0][0], dict(counts)
+def select_dominant_label(predictions: list[str], flow_weights: list[float] | None = None) -> tuple[str | None, dict[str, int]]:
+    """Chọn nhãn hành vi chủ đạo trong 5 lớp chuẩn theo tổng số gói tin của từng luồng."""
+    valid = [(p, (flow_weights[i] if flow_weights and i < len(flow_weights) else 1.0))
+             for i, p in enumerate(predictions) if p and p not in ("IGNORED", "Unknown")]
+    if not valid:
+        return None, {}
+    counts = Counter(p for p, _ in valid)
     weighted_scores: dict[str, float] = defaultdict(float)
-    for pred, weight in zip(predictions, flow_weights):
+    for pred, weight in valid:
         weighted_scores[pred] += max(float(weight), 1.0)
-    total_weight = sum(weighted_scores.values())
-    known_scores = {k: v for k, v in weighted_scores.items() if k != "Unknown"}
-    if known_scores and (sum(known_scores.values()) >= 0.25 * total_weight or sum(known_scores.values()) >= 60.0):
-        dominant = max(known_scores.items(), key=lambda item: item[1])[0]
-    else:
-        dominant = max(weighted_scores.items(), key=lambda item: item[1])[0]
+    dominant = max(weighted_scores.items(), key=lambda item: item[1])[0]
     return dominant, dict(counts)
 
 def analyze_with_ai(model, csv_filename, visited_websites, client_ip="Local", online_clf=None):
@@ -429,7 +419,7 @@ def analyze_with_ai(model, csv_filename, visited_websites, client_ip="Local", on
                 elif 'Dst Port' in row: dst_port_val = int(row['Dst Port'])
                 
                 raw_vec = row.tolist()
-                tensor_data = features_to_tensor(raw_vec)
+                tensor_data = features_to_tensor(row)
                 
                 # GỌI HÀM DUNG HỢP 3 TRỤ CỘT (RULE + RESNET-18 + DEEP-ONLINE ML)
                 result = parallel_fusion_predict(
@@ -437,8 +427,8 @@ def analyze_with_ai(model, csv_filename, visited_websites, client_ip="Local", on
                     raw_features=raw_vec, online_clf=online_clf
                 )
                 
-                # CHỈ LƯU LẠI KẾT QUẢ NẾU KHÔNG PHẢI LÀ VPN/RÁC (SẼ LƯU CẢ "Unknown")
-                if result != "IGNORED":
+                # CHỈ GIỮ 5 NHÃN HỢP LỆ (tự động bỏ qua im lặng VPN/rác/độ tin cậy thấp)
+                if result and result not in ("IGNORED", "Unknown"):
                     pkt_weight = max(float(row.get('tot_fwd_pkts', 0.0)) + float(row.get('tot_bwd_pkts', 0.0)), 1.0)
                     predictions.append(result)
                     flow_weights.append(pkt_weight)
@@ -456,8 +446,8 @@ def analyze_with_ai(model, csv_filename, visited_websites, client_ip="Local", on
                 f"Prequential Acc: {online_clf.prequential_accuracy*100:.1f}%{drift_tag}"
             )
                 
-        # NẾU TOÀN BỘ CÁC LUỒNG BỊ PHÁN LÀ VPN/RÁC -> TRẢ VỀ IGNORED
-        if not predictions: return "IGNORED"
+        # Nếu toàn bộ luồng là VPN/nền/không rõ -> bỏ qua im lặng
+        if not predictions: return None
         
         export_df = pd.DataFrame(valid_features, columns=df_ordered.columns)
         export_df['Client_IP'] = client_ip
@@ -474,7 +464,7 @@ def analyze_with_ai(model, csv_filename, visited_websites, client_ip="Local", on
         return most_common_label
     except Exception as e:
         safe_print(f"[AI] Lỗi phân tích ({client_ip}): {e}")
-        return "IGNORED"
+        return None
 
 def extract_domains_from_packets(packets):
     tls_domains = []
@@ -595,9 +585,14 @@ def main():
     global is_running
     os.system('clear' if os.name == 'posix' else 'cls')
     print("🚀 KHỞI ĐỘNG HỆ THỐNG GIÁM SÁT MẠNG TỰ ĐỘNG (DEEP-ONLINE FUSION) 🚀")
-    model_path = os.path.join(BASE_AGENT_DIR, "model_final_Application_Label.pth")
-    if not os.path.exists(model_path):
-        model_path = os.path.join(BASE_AGENT_DIR, "models", "model_final_Application_Label.pth")
+    model_candidates = [
+        os.path.join(BASE_AGENT_DIR, "models", "resnet18_5class_v3.pth"),
+        os.path.join(BASE_AGENT_DIR, "models", "resnet18_5class_v2.pth"),
+        os.path.join(BASE_AGENT_DIR, "models", "resnet18_5class_clean.pth"),
+        os.path.join(BASE_AGENT_DIR, "model_final_Application_Label.pth"),
+        os.path.join(BASE_AGENT_DIR, "models", "model_final_Application_Label.pth"),
+    ]
+    model_path = next((p for p in model_candidates if os.path.exists(p)), model_candidates[-1])
     model = load_ai_model(model_path)
 
     online_clf = get_online_classifier(ONLINE_STATE_PATH)
