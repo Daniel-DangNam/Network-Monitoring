@@ -8,6 +8,7 @@ CLASS_NAMES = [
 SNI_RULES_ADVANCED = {
     # 1. EMAIL
     'mail.google.com': 'email',
+    'gmail.googleapis.com': 'email',
     'inbox.google.com': 'email',
     'gmail.com': 'email',
     'mail-attachment': 'email',
@@ -21,6 +22,7 @@ SNI_RULES_ADVANCED = {
 
     # 2. STREAMING (Video & Music CDN sạch — không đưa tên miền feed/telemetry)
     'googlevideo.com': 'Streaming',
+    'youtubei.googleapis.com': 'Streaming',
     'youtube.com': 'Streaming',
     'ytimg.com': 'Streaming',
     'video.xx.fbcdn.net': 'Streaming',
@@ -42,6 +44,7 @@ SNI_RULES_ADVANCED = {
     
     # 3. FILE TRANSFER
     'drive.google.com': 'file_transfer',
+    'drive.googleapis.com': 'file_transfer',
     'docs.google.com': 'file_transfer',
     'dropbox.com': 'file_transfer',
     'onedrive.live.com': 'file_transfer',
