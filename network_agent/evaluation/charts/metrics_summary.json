@@ -1,0 +1,17 @@
+{
+  "resnet18_v2_blind": {
+    "accuracy": 0.6466666666666666,
+    "precision_macro": 0.6965498463554453,
+    "recall_macro": 0.6843964761772982,
+    "f1_macro": 0.6848102730870802
+  },
+  "full_fusion_v2": {
+    "kept": 299,
+    "total": 300,
+    "accuracy": 0.8929765886287625,
+    "precision_macro": 0.9134396977622785,
+    "recall_macro": 0.897460540709486,
+    "f1_macro": 0.8984655935415494
+  },
+  "training_loss_acc_extracted": true
+}
