@@ -491,7 +491,11 @@ def extract_domains_from_packets(packets):
         'pixel.facebook', 'an.facebook', 'connect.facebook',
         'scontent.', 'instagram.', 'mmp.',
         'graph.facebook', 'graph.instagram', 'log.zalo', 'stats.zalo', 'metrics.zalo',
-        'frontier.tiktokv', 'tiktokv.com', 'onedscolprd', 'applicationinsights.azure'
+        'frontier.tiktokv', 'tiktokv.com', 'onedscolprd', 'applicationinsights.azure',
+        'locketcamera.com', 'push.apple.com', 'icloud.com', 'mtalk.google.com',
+        'firebaseinstallations', 'ocsp.', 'safebrowsing.',
+        'sentry.io', 'crl.', 'digicert', 'letsencrypt', 'time.apple.com',
+        'time.google.com', 'play.googleapis.com', 'update.googleapis.com', 'mzstatic.com'
     ]
 
     # Bổ sung ưu tiên các máy chủ ứng dụng thật (loại bỏ zaloapp vì trùng với px.dmp.zaloapp.com)

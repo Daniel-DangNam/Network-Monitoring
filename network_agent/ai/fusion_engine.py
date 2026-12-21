@@ -17,7 +17,7 @@ def _match_domain_rule(domain_lower: str, is_anonymous: bool, protocol: int, dst
 
     if "googleusercontent.com" in domain_lower:
         sub = domain_lower.split(".googleusercontent.com")[0]
-        return "email" if (sub.startswith("ci") or "mail" in sub or sub.startswith("lh")) else "google_ecosystem"
+        return "email" if (sub.startswith("ci") or "mail" in sub or sub.startswith("lh")) else None
 
     if any(app in domain_lower for app in ("meet.google", "zoom", "teams", "webex")):
         return "VoIP"
@@ -58,16 +58,12 @@ def parallel_fusion_predict(model, tensor_input, sni_domain, protocol, dst_port=
     if not is_anonymous and rule_pred in VALID_LABELS and online_clf is not None and raw_features is not None:
         online_clf.learn_one(raw_features, rule_pred, embedding=embedding_512)
 
-    # --- 3 LUẬT CỐT LÕI ---
-    # Luật 1: Có tên miền hệ sinh thái Google mơ hồ -> để ResNet-18 phân xử file_transfer / email
-    if rule_pred == "google_ecosystem":
-        return core_ai_pred if core_ai_pred in ("file_transfer", "email") else "file_transfer"
-
-    # Luật 2: Có tên miền / cổng VoIP rõ ràng -> chốt ngay theo Rule-based
+    # --- 2 LUẬT CỐT LÕI ---
+    # Luật 1: Có tên miền / cổng VoIP rõ ràng -> chốt ngay theo Rule-based
     if rule_pred in VALID_LABELS:
         return rule_pred
 
-    # Luật 3: Mù tên miền (QUIC / HTTPS ẩn) -> ưu tiên Online MLP, sau đó ResNet-18; bỏ qua im lặng nếu VPN/quá thấp
+    # Luật 2: Mù tên miền (QUIC / HTTPS ẩn) -> ưu tiên Online MLP, sau đó ResNet-18; bỏ qua im lặng nếu VPN/quá thấp
     if online_clf is not None and getattr(online_clf, "is_fitted", False) and raw_features is not None:
         on_pred, on_conf = online_clf.predict_one(raw_features, embedding=embedding_512)
         req_conf = 0.45 if on_pred in ("chat", "email") else 0.55
