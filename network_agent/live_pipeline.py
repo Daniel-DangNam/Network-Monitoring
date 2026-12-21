@@ -669,7 +669,7 @@ def main():
     print("\n[HỆ THỐNG] Đang chờ hoàn tất các luồng xử lý cuối cùng...")
     capture_thread.join(timeout=2)
     process_thread.join(timeout=2)
-    if online_clf.is_fitted:
+    if online_clf is not None and online_clf.is_fitted:
         try:
             online_clf.save(ONLINE_STATE_PATH)
         except Exception:
