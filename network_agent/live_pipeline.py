@@ -479,7 +479,7 @@ BLACKLIST_KEYWORDS = [
     'fastly', 'mozilla', 'ubuntu.com', 'ntp.org', 'canonical',
     '1e100.net', 'metrics', 'windowsupdate',
     'aria.microsoft', 'events.data.microsoft', 'telemetry.microsoft', 'vortex.data.microsoft',
-    'bing.com', 'yandex.', 'brave.com', 'pixel.', 'ads.', 'adservice.', 'marketing',
+    'bing.com', 'yandex.', 'brave.com', 'pixel.', '.ads.', 'adservice.', 'marketing',
     'logger', 'tracker', 'optimizely', 'scorecardresearch', 'taboola',
     'outbrain', 'amazon-adsystem', 'googletagmanager', 'cloudflareclient',
     'time.cloudflare', 'exp-tas.com', 'www.google.com.vn', 'www.google.com',
