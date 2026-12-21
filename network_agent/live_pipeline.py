@@ -1,5 +1,7 @@
 import os
 import time
+import shutil
+import subprocess
 import pandas as pd
 import numpy as np
 import json 
@@ -317,6 +319,10 @@ def process_data_loop(model, online_clf=None):
 
                     try:
                         wrpcap(client_pcap, client_pkts)
+                        if not visited_websites or not any(p in visited_websites[0] for p in PRIORITY_KEYWORDS):
+                            quic_domains = _extract_quic_sni_with_tshark(client_pcap)
+                            if quic_domains:
+                                visited_websites = quic_domains
                         if not _run_cicflowmeter(client_pcap, client_csv):
                             continue
 
@@ -466,62 +472,90 @@ def analyze_with_ai(model, csv_filename, visited_websites, client_ip="Local", on
         safe_print(f"[AI] Lỗi phân tích ({client_ip}): {e}")
         return None
 
+BLACKLIST_KEYWORDS = [
+    'doubleclick', 'syndication', 'analytics', 'clarity.ms', 'adsafe',
+    'adnxs', 'criteo', 'gstatic', 'cloudflareinsights', 'tracking',
+    'telemetry', 'ggpht.com', 'adtraffic', 'adster', 'merino',
+    'fastly', 'mozilla', 'ubuntu.com', 'ntp.org', 'canonical',
+    'googleapis', '1e100.net', 'metrics', 'windowsupdate',
+    'aria.microsoft', 'events.data.microsoft', 'telemetry.microsoft', 'vortex.data.microsoft',
+    'bing', 'yandex', 'brave.com', 'pixel', 'ads', 'marketing',
+    'logger', 'tracker', 'optimizely', 'scorecardresearch', 'taboola',
+    'outbrain', 'amazon-adsystem', 'googletagmanager', 'cloudflareclient',
+    'time.cloudflare', 'exp-tas.com', 'www.google.com.vn', 'www.google.com',
+    'azathoth', 'local', 'lan', 'wpad', 'vscode', 'vscode-cdn',
+    'px.dmp.', 'dmp.zaloapp', 'ads.zalo', 'stc-sp.zadn',
+    'vietteltammi', 'connectivitycheck', 'captive.apple', 'miui.com',
+    'xiaomi.com', 'heytap', 'coloros', 'samsungcloud', 'gvt1.com', 'gvt2.com',
+    'app-measurement', 'crashlytics', 'branch.io', 'adjust.com', 'appsflyer',
+    'www.google.cn', 'events-api.', 'log-', 'mon.', 'abtest',
+    'pixel.facebook', 'an.facebook', 'connect.facebook',
+    'scontent.', 'instagram.', 'mmp.',
+    'graph.facebook', 'graph.instagram', 'log.zalo', 'stats.zalo', 'metrics.zalo',
+    'frontier.tiktokv', 'tiktokv.com', 'onedscolprd', 'applicationinsights.azure',
+    'locketcamera.com', 'push.apple.com', 'icloud.com', 'mtalk.google.com',
+    'firebaseinstallations', 'ocsp.', 'safebrowsing.',
+    'sentry.io', 'crl.', 'digicert', 'letsencrypt', 'time.apple.com',
+    'time.google.com', 'play.googleapis.com', 'update.googleapis.com', 'mzstatic.com'
+]
+
+PRIORITY_KEYWORDS = [
+    'meet.google', 'teams', 'discord', 'zoom', 'skype', 'webrtc', 'cloudapp.azure.com',
+    'chat.zalo', 'zalo.me', 'zadn.vn', 'msg.zalo', 'zaloapp.com', 'telegram', 't.me',
+    'messenger', 'edge-chat.messenger', 'mqtt-mini.facebook', 'chat-e2ee.facebook',
+    'mail-attachment', 'mail.google', 'ci3.googleusercontent', 'lh3.googleusercontent',
+    'lh4.googleusercontent', 'lh5.googleusercontent', 'lh6.googleusercontent', 'inbox.google', 'gmail.com',
+    'outlook', 'substrate.office', 'smtp', 'imap', 'pop3',
+    'drive.google', 'docs.google', 'drive-thirdparty', 'clients6.google', 'dropbox', 'onedrive', 'fbsbx', 'sharepoint',
+    'mediafire', 'mega.nz',
+    'youtube', 'googlevideo', 'ytimg', 'video.xx.fbcdn', 'video-',
+    'nflxvideo', 'netflix', 'vimeocdn', 'ttvnw', 'tiktokcdn',
+    'scdn.co', 'spotifycdn', 'spotify.com', 'zmdcdn.me', 'zingmp3.vn',
+    'sndcdn.com', 'soundcloud.com', 'nixcdn.com', 'nhaccuatui.com'
+]
+
+
+def _pick_best_domain(domain_list):
+    if not domain_list:
+        return None
+    counts = Counter(domain_list)
+    for domain, _ in counts.most_common():
+        if any(p in domain for p in PRIORITY_KEYWORDS):
+            return domain
+    return counts.most_common(1)[0][0]
+
+
+def _extract_quic_sni_with_tshark(pcap_filename):
+    """Bóc SNI bên trong gói QUIC (UDP 443) và TLS bằng tshark nếu máy đã cài."""
+    tshark_bin = shutil.which("tshark")
+    if not tshark_bin or not os.path.exists(pcap_filename):
+        return []
+    try:
+        res = subprocess.run(
+            [
+                tshark_bin, "-n", "-r", pcap_filename,
+                "-Y", "tls.handshake.extensions_server_name",
+                "-T", "fields", "-e", "tls.handshake.extensions_server_name",
+            ],
+            capture_output=True, text=True, timeout=4, check=False,
+        )
+        if res.returncode != 0 or not res.stdout:
+            return []
+        domains = []
+        for raw_line in res.stdout.splitlines():
+            for item in raw_line.split(","):
+                dom = item.strip().strip(".").lower()
+                if dom and "." in dom and not any(junk in dom for junk in BLACKLIST_KEYWORDS):
+                    domains.append(dom)
+        best = _pick_best_domain(domains)
+        return [best] if best else []
+    except Exception:
+        return []
+
+
 def extract_domains_from_packets(packets):
     tls_domains = []
     dns_domains = []
-    
-    # LỌC RÁC (Quảng cáo, Pixel theo dõi, dịch vụ nền nhà mạng / HĐH điện thoại)
-    BLACKLIST_KEYWORDS = [
-        'doubleclick', 'syndication', 'analytics', 'clarity.ms', 'adsafe', 
-        'adnxs', 'criteo', 'gstatic', 'cloudflareinsights', 'tracking', 
-        'telemetry', 'ggpht.com', 'adtraffic', 'adster', 'merino', 
-        'fastly', 'mozilla', 'ubuntu.com', 'ntp.org', 'canonical', 
-        'googleapis', '1e100.net', 'metrics', 'windowsupdate',
-        'aria.microsoft', 'events.data.microsoft', 'telemetry.microsoft', 'vortex.data.microsoft',
-        'bing', 'yandex', 'brave.com', 'pixel', 'ads', 'marketing', 
-        'logger', 'tracker', 'optimizely', 'scorecardresearch', 'taboola', 
-        'outbrain', 'amazon-adsystem', 'googletagmanager', 'cloudflareclient',
-        'time.cloudflare', 'exp-tas.com', 'www.google.com.vn', 'www.google.com',
-        'azathoth', 'local', 'lan', 'wpad', 'vscode', 'vscode-cdn',
-        'px.dmp.', 'dmp.zaloapp', 'ads.zalo', 'stc-sp.zadn',
-        'vietteltammi', 'connectivitycheck', 'captive.apple', 'miui.com',
-        'xiaomi.com', 'heytap', 'coloros', 'samsungcloud', 'gvt1.com', 'gvt2.com',
-        'app-measurement', 'crashlytics', 'branch.io', 'adjust.com', 'appsflyer',
-        'www.google.cn', 'events-api.', 'log-', 'mon.', 'abtest',
-        'pixel.facebook', 'an.facebook', 'connect.facebook',
-        'scontent.', 'instagram.', 'mmp.',
-        'graph.facebook', 'graph.instagram', 'log.zalo', 'stats.zalo', 'metrics.zalo',
-        'frontier.tiktokv', 'tiktokv.com', 'onedscolprd', 'applicationinsights.azure',
-        'locketcamera.com', 'push.apple.com', 'icloud.com', 'mtalk.google.com',
-        'firebaseinstallations', 'ocsp.', 'safebrowsing.',
-        'sentry.io', 'crl.', 'digicert', 'letsencrypt', 'time.apple.com',
-        'time.google.com', 'play.googleapis.com', 'update.googleapis.com', 'mzstatic.com'
-    ]
-
-    # Bổ sung ưu tiên các máy chủ ứng dụng thật (loại bỏ zaloapp vì trùng với px.dmp.zaloapp.com)
-    PRIORITY_KEYWORDS = [
-        # VoIP & Video Call
-        'meet.google', 'teams', 'discord', 'zoom', 'skype', 'webrtc', 'cloudapp.azure.com',
-        
-        # Chat & Nhắn tin
-        'chat.zalo', 'zalo.me', 'zadn.vn', 'msg.zalo', 'zaloapp.com', 'telegram', 't.me',
-        'messenger', 'edge-chat.messenger', 'mqtt-mini.facebook', 'chat-e2ee.facebook',
-        
-        # Email
-        'mail-attachment', 'mail.google', 'ci3.googleusercontent', 'lh3.googleusercontent', 
-        'lh4.googleusercontent', 'lh5.googleusercontent', 'lh6.googleusercontent', 'inbox.google', 'gmail.com',
-        'outlook', 'substrate.office', 'smtp', 'imap', 'pop3',
-        
-        # File Transfer
-        'drive.google', 'docs.google', 'drive-thirdparty', 'clients6.google', 'dropbox', 'onedrive', 'fbsbx', 'sharepoint', 
-        'mediafire', 'mega.nz',
-        
-        # Streaming & Video/Music CDN sạch (bỏ fbcdn.net/facebook.com chung để tránh đè Messenger/ảnh feed)
-        'youtube', 'googlevideo', 'ytimg', 'video.xx.fbcdn', 'video-',
-        'nflxvideo', 'netflix', 'vimeocdn', 'ttvnw', 'tiktokcdn',
-        'scdn.co', 'spotifycdn', 'spotify.com', 'zmdcdn.me', 'zingmp3.vn',
-        'sndcdn.com', 'soundcloud.com', 'nixcdn.com', 'nhaccuatui.com'
-    ]
 
     for pkt in packets:
         if TLS_Ext_ServerName and pkt.haslayer(TLS_Ext_ServerName):
@@ -581,7 +615,12 @@ def extract_domains_from_packets(packets):
 def extract_domains(pcap_filename):
     try:
         with PcapReader(pcap_filename) as pcap_reader:
-            return extract_domains_from_packets(pcap_reader)
+            domains = extract_domains_from_packets(pcap_reader)
+        if not domains or not any(p in domains[0] for p in PRIORITY_KEYWORDS):
+            quic_domains = _extract_quic_sni_with_tshark(pcap_filename)
+            if quic_domains:
+                return quic_domains
+        return domains
     except Exception:
         return []
 
