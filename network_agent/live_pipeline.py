@@ -638,7 +638,7 @@ def main():
     model_path = next((p for p in model_candidates if os.path.exists(p)), model_candidates[-1])
     model = load_ai_model(model_path)
 
-    use_online_ml = os.getenv("ENABLE_ONLINE_ML", "0").strip().lower() in ("1", "true", "yes")
+    use_online_ml = os.getenv("ENABLE_ONLINE_ML", "1").strip().lower() in ("1", "true", "yes")
     online_clf = None
     if use_online_ml:
         online_clf = get_online_classifier(ONLINE_STATE_PATH)
@@ -648,7 +648,7 @@ def main():
                 online_clf.save(ONLINE_STATE_PATH)
                 print(f"🧠 [Online ML] Khởi động ấm thành công {warm_n} luồng mẫu (Prequential Acc: {online_clf.prequential_accuracy*100:.1f}%)")
     else:
-        print("🧠 [Online ML] Đang tắt (chạy Rule-based + ResNet-18 v2; đặt ENABLE_ONLINE_ML=1 để bật lại).")
+        print("🧠 [Online ML] Đang tắt (ENABLE_ONLINE_ML=0).")
     
     try:
         configured_duration = int(os.getenv("CAPTURE_DURATION", "30"))
