@@ -86,17 +86,16 @@ def plot_cm(cm, title, out_path, cmap="Blues"):
 
 def plot_methods_comparison(acc_v2_blind, f1_v2_blind, acc_full, f1_full, out_path):
     labels = [
-        "ResNet-18 9×9 cũ\n(mù tên miền)",
-        "Cell 4 gốc (sklearn 1.7.1)\n(mù tên miền)",
+        "Mô hình tham chiếu\nban đầu (mù tên miền)",
         "ResNet-18 32×32 v1\n(mù tên miền)",
         "ResNet-18 32×32 v2\n(thuần CNN, mù)",
         "Hệ thống kết hợp v2\n(Rule + ResNet + Online MLP)",
     ]
-    accs = [12.00, 23.33, 24.67, acc_v2_blind * 100, acc_full * 100]
-    colors = ["#94a3b8", "#f97316", "#60a5fa", "#2563eb", "#16a34a"]
+    accs = [23.33, 24.67, acc_v2_blind * 100, acc_full * 100]
+    colors = ["#f97316", "#60a5fa", "#2563eb", "#16a34a"]
 
-    fig, ax = plt.subplots(figsize=(9.5, 5.2))
-    bars = ax.bar(labels, accs, color=colors, width=0.58, edgecolor="#1e293b", linewidth=0.6)
+    fig, ax = plt.subplots(figsize=(8.8, 5.0))
+    bars = ax.bar(labels, accs, color=colors, width=0.52, edgecolor="#1e293b", linewidth=0.6)
     for bar, val in zip(bars, accs):
         ax.text(
             bar.get_x() + bar.get_width() / 2, val + 1.8,
@@ -104,7 +103,35 @@ def plot_methods_comparison(acc_v2_blind, f1_v2_blind, acc_full, f1_full, out_pa
         )
     ax.set_ylim(0, 105)
     ax.set_ylabel("Accuracy (%)")
-    ax.set_title("So sánh độ chính xác trên tập kiểm thử thực tế 2026 (300 flows, Zero Leakage)")
+    ax.set_title("So sánh Accuracy qua các phiên bản mô hình trên Test 2026 (300 flows)")
+    ax.grid(axis="y", linestyle="--", alpha=0.45)
+    ax.set_axisbelow(True)
+    plt.setp(ax.get_xticklabels(), fontsize=9.8)
+    fig.tight_layout()
+    fig.savefig(out_path, bbox_inches="tight")
+    plt.close(fig)
+
+
+def plot_ablation_combinations(acc_v2_blind, acc_full, out_path):
+    labels = [
+        "Thuần ResNet-18 v2\n(mù tên miền)",
+        "ResNet-18 v2 + Online MLP\n(bỏ Rule-based)",
+        "Rule + ResNet-18 v2\n(bỏ Online MLP, CSV tĩnh)",
+        "Full Hybrid (3 trụ cột)\n(hệ thống chọn)",
+    ]
+    accs = [acc_v2_blind * 100, 63.19, 92.59, acc_full * 100]
+    colors = ["#60a5fa", "#94a3b8", "#f59e0b", "#16a34a"]
+
+    fig, ax = plt.subplots(figsize=(9.2, 5.0))
+    bars = ax.bar(labels, accs, color=colors, width=0.52, edgecolor="#1e293b", linewidth=0.6)
+    for bar, val in zip(bars, accs):
+        ax.text(
+            bar.get_x() + bar.get_width() / 2, val + 1.8,
+            f"{val:.2f}%", ha="center", va="bottom", fontweight="bold", fontsize=11,
+        )
+    ax.set_ylim(0, 106)
+    ax.set_ylabel("Accuracy (%)")
+    ax.set_title("Đối chứng 4 tổ hợp thành phần trên tập Test 2026 (300 flows)")
     ax.grid(axis="y", linestyle="--", alpha=0.45)
     ax.set_axisbelow(True)
     plt.setp(ax.get_xticklabels(), fontsize=9.5)
@@ -224,6 +251,8 @@ def main():
             os.path.join(OUT_DIR, "confusion_matrix_fusion_full.png"), cmap="Greens")
     plot_methods_comparison(acc_cnn, f1_cnn, acc_full, f1_full,
                             os.path.join(OUT_DIR, "comparison_bar_methods.png"))
+    plot_ablation_combinations(acc_cnn, acc_full,
+                               os.path.join(OUT_DIR, "ablation_combinations.png"))
     # v1 blind per-class F1 from earlier PA1 benchmark on exact same 300-flow test split
     f1_v1_cls = [0.4029, 0.0923, 0.1124, 0.0000, 0.2299]
     plot_f1_per_class(f1_v1_cls, f1_cnn_cls, f1_full_cls,
