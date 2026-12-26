@@ -278,7 +278,7 @@ class PcapService:
                             dport_val = int(row["dst_port"]) if "dst_port" in row else 0
                             flow_src = str(df.at[idx, "src_ip"]) if "src_ip" in df.columns else ""
                             flow_dst = str(df.at[idx, "dst_ip"]) if "dst_ip" in df.columns else ""
-                            flow_domain = ip_domain_map.get(flow_dst) or ip_domain_map.get(flow_src) or primary_domain
+                            flow_domain = ip_domain_map.get(flow_dst) or ip_domain_map.get(flow_src) or "Unknown"
                             tensor_data = features_to_tensor(row)
                             label = parallel_fusion_predict(model, tensor_data, flow_domain, proto_val, dport_val)
                             if label and label not in ("IGNORED", "Unknown"):
@@ -288,23 +288,22 @@ class PcapService:
                                 ai_elapsed = time.time() - ai_start
                                 ai_eta = (ai_elapsed * (total_df_flows - pos - 1) / (pos + 1)) if pos >= 0 else None
                                 _report(pct, f"Đang phân loại luồng mạng bằng AI ({pos + 1:,}/{total_df_flows:,} luồng)...", ai_eta)
-            except Exception:
-                pass
+            except Exception as cic_err:
+                print(f"[PcapService] CICFlowMeter/AI error: {cic_err}")
             finally:
                 if os.path.exists(tmp_csv):
                     os.remove(tmp_csv)
 
-            # Fallback sang Rule-based nếu file PCAP quá nhỏ (chưa đóng đủ flow CIC) nhưng có tên miền
-            if not predicted_labels and primary_domain != "Unknown":
+            # Fallback sang Rule-based cho TOÀN BỘ tên miền phát hiện được nếu CICFlowMeter chưa trích xuất được luồng
+            if not predicted_labels and websites:
                 try:
-                    from ai_core import SNI_RULES_ADVANCED
-                    domain_lower = primary_domain.lower()
-                    for key, label in SNI_RULES_ADVANCED.items():
-                        if key in domain_lower:
-                            predicted_labels.append(label)
-                            break
-                except Exception:
-                    pass
+                    from ai.fusion_engine import _match_domain_rule
+                    for dom in websites:
+                        lbl = _match_domain_rule(dom.lower().strip(), False, 6, 443)
+                        if lbl and lbl not in ("IGNORED", "Unknown"):
+                            predicted_labels.append(lbl)
+                except Exception as rule_err:
+                    print(f"[PcapService] Rule fallback error: {rule_err}")
 
             summary_label = Counter(predicted_labels).most_common(1)[0][0] if predicted_labels else None
             unique_labels = list(dict.fromkeys(predicted_labels))
