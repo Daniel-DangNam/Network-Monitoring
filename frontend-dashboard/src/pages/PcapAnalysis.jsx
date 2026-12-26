@@ -1,44 +1,117 @@
-import { useState } from 'react';
-import { UploadCloud, CheckCircle, AlertTriangle, Cpu, Globe } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
+import { UploadCloud, CheckCircle, AlertTriangle, Cpu, Globe, Clock } from 'lucide-react';
 import { API_URL } from '../services/api';
 import { getBadgeStyle, formatPredictionLabel } from '../utils/predictionColors';
+
+function formatDuration(seconds) {
+    if (seconds == null || Number.isNaN(seconds) || seconds < 0) return 'Đang tính...';
+    const s = Math.max(0, Math.round(seconds));
+    if (s < 60) return `${s}s`;
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${m}p ${String(rem).padStart(2, '0')}s`;
+}
 
 export default function PcapAnalysis() {
     const [file, setFile] = useState(null);
     const [isLoading, setIsLoading] = useState(false);
+    const [progress, setProgress] = useState(0);
+    const [stageText, setStageText] = useState('');
+    const [etaSeconds, setEtaSeconds] = useState(null);
+    const [elapsedSeconds, setElapsedSeconds] = useState(0);
     const [result, setResult] = useState(null);
     const [error, setError] = useState(null);
+    const pollRef = useRef(null);
+
+    useEffect(() => {
+        return () => {
+            if (pollRef.current) clearInterval(pollRef.current);
+        };
+    }, []);
+
+    const stopPolling = () => {
+        if (pollRef.current) {
+            clearInterval(pollRef.current);
+            pollRef.current = null;
+        }
+    };
 
     const handleFileChange = (e) => {
         if (e.target.files && e.target.files[0]) {
+            stopPolling();
             setFile(e.target.files[0]);
             setResult(null);
             setError(null);
+            setProgress(0);
+            setStageText('');
+            setEtaSeconds(null);
+            setElapsedSeconds(0);
         }
     };
 
     const handleUpload = async () => {
         if (!file) return;
+        stopPolling();
         setIsLoading(true);
+        setResult(null);
         setError(null);
+        setProgress(2);
+        setStageText('Đang tải tệp PCAP lên máy chủ...');
+        setEtaSeconds(null);
+        setElapsedSeconds(0);
 
         const formData = new FormData();
         formData.append('file', file);
 
         try {
-            const res = await fetch(`${API_URL}/pcap/upload`, {
+            const res = await fetch(`${API_URL}/pcap/upload-async`, {
                 method: 'POST',
                 body: formData
             });
             const data = await res.json();
-            if (res.ok) {
-                setResult(data);
-            } else {
-                setError(data.detail || 'Lỗi khi phân tích tệp PCAP');
+            if (!res.ok) {
+                setError(data.detail || 'Lỗi khi tải tệp PCAP lên máy chủ');
+                setIsLoading(false);
+                return;
             }
+
+            const { job_id } = data;
+            setProgress(5);
+            setStageText('Đã tải tệp xong. Đang bắt đầu phân tích...');
+
+            pollRef.current = setInterval(async () => {
+                try {
+                    const pRes = await fetch(`${API_URL}/pcap/progress/${job_id}`);
+                    if (!pRes.ok) {
+                        stopPolling();
+                        setError('Mất kết nối tới tiến trình phân tích trên máy chủ.');
+                        setIsLoading(false);
+                        return;
+                    }
+                    const job = await pRes.json();
+                    setProgress(job.progress ?? 0);
+                    setStageText(job.stage || 'Đang phân tích...');
+                    setEtaSeconds(job.eta_seconds ?? null);
+                    setElapsedSeconds(job.elapsed_seconds ?? 0);
+
+                    if (job.status === 'done') {
+                        stopPolling();
+                        setProgress(100);
+                        setResult(job.result);
+                        setIsLoading(false);
+                    } else if (job.status === 'error') {
+                        stopPolling();
+                        setError(job.error || 'Lỗi khi phân tích tệp PCAP');
+                        setIsLoading(false);
+                    }
+                } catch (pollErr) {
+                    stopPolling();
+                    setError('Không thể cập nhật tiến trình: ' + pollErr.message);
+                    setIsLoading(false);
+                }
+            }, 350);
         } catch (err) {
             setError('Không thể kết nối đến máy chủ: ' + err.message);
-        } finally {
             setIsLoading(false);
         }
     };
@@ -109,8 +182,67 @@ export default function PcapAnalysis() {
                             fontSize: '13px'
                         }}
                     >
-                        {isLoading ? 'Đang phân tích...' : 'Bắt đầu phân tích'}
+                        {isLoading ? `Đang phân tích (${progress}%)` : 'Bắt đầu phân tích'}
                     </button>
+                )}
+
+                {isLoading && (
+                    <div style={{
+                        maxWidth: '560px',
+                        margin: '24px auto 0 auto',
+                        textAlign: 'left',
+                        background: '#0f172a',
+                        border: '1px solid #1e293b',
+                        borderRadius: '10px',
+                        padding: '14px 16px'
+                    }}>
+                        <div style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            marginBottom: '8px',
+                            fontSize: '13px',
+                            gap: '12px'
+                        }}>
+                            <span style={{ color: '#cbd5e1', fontWeight: '500' }}>
+                                {stageText || 'Đang phân tích tệp PCAP...'}
+                            </span>
+                            <span style={{ color: '#38bdf8', fontWeight: 'bold', flexShrink: 0 }}>
+                                {progress}%
+                            </span>
+                        </div>
+                        <div style={{
+                            width: '100%',
+                            height: '10px',
+                            background: '#1e293b',
+                            borderRadius: '999px',
+                            overflow: 'hidden'
+                        }}>
+                            <div style={{
+                                width: `${Math.max(0, Math.min(100, progress))}%`,
+                                height: '100%',
+                                background: 'linear-gradient(90deg, #0ea5e9 0%, #22c55e 100%)',
+                                borderRadius: '999px',
+                                transition: 'width 0.3s ease'
+                            }} />
+                        </div>
+                        <div style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            marginTop: '8px',
+                            fontSize: '12px',
+                            color: '#94a3b8'
+                        }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                <Clock size={13} color="#38bdf8" />
+                                Thời gian còn lại: <strong style={{ color: '#e2e8f0' }}>{etaSeconds != null ? `~${formatDuration(etaSeconds)}` : 'Đang tính...'}</strong>
+                            </span>
+                            <span>
+                                Đã chạy: {formatDuration(elapsedSeconds)}
+                            </span>
+                        </div>
+                    </div>
                 )}
             </div>
 
